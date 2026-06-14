@@ -122,6 +122,7 @@ export function IconUpdateForm({
           spellCheck={false}
           disabled={busy}
         />
+        <IconUploadButton onUploaded={(uri) => setIconUri(uri)} disabled={busy} />
       </div>
 
       <div className="rounded-md border border-warning/40 bg-warning/5 p-3 flex gap-2 text-xs">
