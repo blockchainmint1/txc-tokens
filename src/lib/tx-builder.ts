@@ -10,6 +10,7 @@ import { Buffer } from "buffer";
 import bs58check from "bs58check";
 import { ECPairFactory } from "ecpair";
 import * as secp from "@bitcoinerlab/secp256k1";
+import * as bitcoinMessage from "bitcoinjs-message";
 
 import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
 import type { EsploraUtxo } from "./omni.functions";
@@ -41,6 +42,22 @@ export function isLikelyTxcAddress(addr: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Sign a UTF-8 message with the WIF using the TEXITcoin message-signing scheme.
+ * Returns a base64 signature compatible with bitcoinjs-message.verify on the server.
+ */
+export function signMessageWithWif(wif: string, message: string): string {
+  const keyPair = ECPair.fromWIF(wif, TXC);
+  if (!keyPair.privateKey) throw new Error("WIF has no private key");
+  const sig = bitcoinMessage.sign(
+    message,
+    Buffer.from(keyPair.privateKey),
+    keyPair.compressed,
+    TXC.messagePrefix,
+  );
+  return sig.toString("base64");
 }
 
 export type BuildArgs = {

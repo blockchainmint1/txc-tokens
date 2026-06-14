@@ -5,7 +5,11 @@ import { Flame, Coins, ArrowLeftRight, Loader2 } from "lucide-react";
 
 import { Layout } from "@/components/site/Layout";
 import { Hash, Tag } from "@/components/site/Mono";
+import { TokenIcon } from "@/components/site/TokenIcon";
+import { IconUpdateForm } from "@/components/site/IconUpdateForm";
 import { getBalance, getToken } from "@/lib/omni.functions";
+import { getIcon } from "@/lib/icons.functions";
+import { iconFromTokenData } from "@/lib/icons";
 import { isLikelyTxcAddress } from "@/lib/tx-builder";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +52,13 @@ export const Route = createFileRoute("/token/$id")({
 
 function TokenDetailPage() {
   const token = Route.useLoaderData();
+  const { data: iconRow, refetch: refetchIcon } = useQuery({
+    queryKey: ["icon", token.propertyid],
+    queryFn: () => getIcon({ data: { propertyId: token.propertyid } }),
+    staleTime: 60_000,
+  });
+  const onChainIcon = iconFromTokenData(token.data);
+  const activeIcon = iconRow?.icon_uri ?? onChainIcon;
 
   return (
     <Layout>
@@ -58,17 +69,20 @@ function TokenDetailPage() {
       </div>
 
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <h1 className="text-2xl font-bold tracking-tight">
-              <span className="text-primary">#{token.propertyid}</span>{" "}
-              <span>{token.name}</span>
-            </h1>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {token.managedissuance ? <Tag tone="primary">managed</Tag> : <Tag>fixed</Tag>}
-            <Tag>{token.divisible ? "divisible" : "indivisible"}</Tag>
-            {token.freezingenabled && <Tag tone="warning">freezable</Tag>}
+        <div className="flex items-start gap-4">
+          <TokenIcon iconUri={activeIcon} seed={token.propertyid} size="lg" />
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <h1 className="text-2xl font-bold tracking-tight">
+                <span className="text-primary">#{token.propertyid}</span>{" "}
+                <span>{token.name}</span>
+              </h1>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {token.managedissuance ? <Tag tone="primary">managed</Tag> : <Tag>fixed</Tag>}
+              <Tag>{token.divisible ? "divisible" : "indivisible"}</Tag>
+              {token.freezingenabled && <Tag tone="warning">freezable</Tag>}
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -136,7 +150,22 @@ function TokenDetailPage() {
         )}
       </div>
 
-      <BalanceLookup propertyId={token.propertyid} />
+      <div className="grid lg:grid-cols-2 gap-6">
+        <BalanceLookup propertyId={token.propertyid} />
+        <div className="rounded-md border border-border bg-card/40 p-4">
+          <h2 className="text-sm font-semibold mb-3">
+            <span className="text-muted-foreground">icon</span>
+            <span className="text-primary">/</span>
+            <span>set or update</span>
+          </h2>
+          <IconUpdateForm
+            propertyId={token.propertyid}
+            issuerAddress={token.issuer}
+            currentIcon={activeIcon}
+            onSaved={() => refetchIcon()}
+          />
+        </div>
+      </div>
     </Layout>
   );
 }
