@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { iconChallenge, isValidIconUri } from "@/lib/icons";
 import { setIcon } from "@/lib/icons.functions";
+import { assertTxcWif } from "@/lib/wif";
 import { Hash } from "./Mono";
 import { TokenIcon } from "./TokenIcon";
 import { IconUploadButton } from "./IconUploadButton";
@@ -49,6 +50,12 @@ export function IconUpdateForm({
       setDerivedAddress(null);
       return;
     }
+    try {
+      assertTxcWif(t);
+    } catch {
+      setDerivedAddress(null);
+      return;
+    }
     import("@/lib/tx-builder")
       .then(({ deriveAddressFromWif }) => {
         return deriveAddressFromWif(t);
@@ -79,6 +86,15 @@ export function IconUpdateForm({
     }
     if (!w) {
       setStatus({ kind: "error", message: "Paste the issuer WIF to prove ownership." });
+      return;
+    }
+    try {
+      assertTxcWif(w);
+    } catch (err) {
+      setStatus({
+        kind: "error",
+        message: err instanceof Error ? err.message : String(err),
+      });
       return;
     }
     if (mismatch) {
