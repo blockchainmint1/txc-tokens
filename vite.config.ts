@@ -5,7 +5,6 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-import { nodePolyfills } from "vite-plugin-node-polyfills";
 
 export default defineConfig({
   tanstackStart: {
@@ -14,20 +13,9 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    plugins: [
-      // bitcoinjs-lib / ecpair reference the bare `Buffer` global and Node's
-      // `process`. Polyfill them for the client bundle only — the
-      // SSR/Worker runtime has real node:buffer.
-      // nodePolyfills() returns an ARRAY of plugins; map each one to add
-      // applyToEnvironment so it doesn't break SSR/Worker builds.
-      ...nodePolyfills({
-        include: ["buffer", "process"],
-        globals: { Buffer: true, process: true, global: true },
-        protocolImports: false,
-      }).map((p) => ({
-        ...p,
-        applyToEnvironment: (env: { name: string }) => env.name === "client",
-      })),
-    ],
+    // Buffer is installed and imported explicitly in src/lib/buffer-polyfill.ts.
+    // Avoid vite-plugin-node-polyfills here: its production/Rolldown shim is the
+    // source of the missing-export build failure in the server bundle.
+    plugins: [],
   },
 });

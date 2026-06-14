@@ -5,9 +5,8 @@
 //   1. OP_RETURN  "omni" + payload      0 sat
 //   2. P2PKH dust to recipient           10,000 sat
 //   3. P2PKH change back to issuer       remainder
-import "./buffer-polyfill";
+import { Buffer } from "./buffer-polyfill";
 import * as bitcoin from "bitcoinjs-lib";
-import { Buffer as BrowserBuffer } from "buffer/";
 import { ECPairFactory } from "ecpair";
 import * as secp from "@bitcoinerlab/secp256k1";
 // NOTE: bitcoinjs-message is intentionally NOT imported at module scope —
@@ -19,8 +18,6 @@ import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
 import type { EsploraUtxo } from "./omni.functions";
 import { isLikelyTxcAddress } from "./address";
 export { isLikelyTxcAddress } from "./address";
-
-const Buffer = BrowserBuffer as unknown as BufferConstructor;
 
 const ECPair = ECPairFactory(secp);
 // Some Buffer-based libs blow up under strict ESM without a global. Safe no-op
@@ -162,7 +159,7 @@ export function buildOmniTx({
   // The signer's publicKey is a Uint8Array; coerce to Buffer for libs that expect it.
   const signer = {
     publicKey: pubkey,
-    sign: (hash: Buffer) => Buffer.from(keyPair.sign(hash)),
+    sign: (hash: Uint8Array) => Buffer.from(keyPair.sign(hash)),
   };
   for (let i = 0; i < chosen.length; i++) psbt.signInput(i, signer);
   psbt.finalizeAllInputs();
