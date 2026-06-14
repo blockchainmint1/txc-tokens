@@ -6,7 +6,7 @@
 //   2. P2PKH dust to recipient           10,000 sat
 //   3. P2PKH change back to issuer       remainder
 import * as bitcoin from "bitcoinjs-lib";
-import { Buffer } from "buffer/";
+import { Buffer as BrowserBuffer } from "buffer/";
 import { ECPairFactory } from "ecpair";
 import * as secp from "@bitcoinerlab/secp256k1";
 // NOTE: bitcoinjs-message is intentionally NOT imported at module scope —
@@ -18,6 +18,8 @@ import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
 import type { EsploraUtxo } from "./omni.functions";
 import { isLikelyTxcAddress } from "./address";
 export { isLikelyTxcAddress } from "./address";
+
+const Buffer = BrowserBuffer as unknown as BufferConstructor;
 
 const ECPair = ECPairFactory(secp);
 // Some Buffer-based libs blow up under strict ESM without a global. Safe no-op
