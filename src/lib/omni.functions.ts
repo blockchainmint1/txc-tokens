@@ -254,10 +254,3 @@ export const broadcastTx = createServerFn({ method: "POST" })
     return text.trim(); // txid
   });
 
-export const decodeTx = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) =>
-    z.object({ rawHex: z.string().regex(/^[0-9a-f]+$/i) }).parse(d),
-  )
-  .handler(async ({ data }): Promise<unknown> => {
-    return rpc<unknown>("omni_decodetransaction", [data.rawHex]);
-  });
