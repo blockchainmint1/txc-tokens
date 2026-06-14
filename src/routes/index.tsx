@@ -125,12 +125,18 @@ function TokenListPage() {
         </div>
       )}
 
-      {filtered.length > 0 && <TokenTable tokens={filtered} />}
+      {filtered.length > 0 && <TokenTable tokens={filtered} iconMap={iconMap} />}
     </Layout>
   );
 }
 
-function TokenTable({ tokens }: { tokens: OmniProperty[] }) {
+function TokenTable({
+  tokens,
+  iconMap,
+}: {
+  tokens: OmniProperty[];
+  iconMap: Map<number, string>;
+}) {
   return (
     <div className="rounded-md border border-border bg-card/40 overflow-x-auto">
       <table className="w-full text-sm">
@@ -163,8 +169,13 @@ function TokenTable({ tokens }: { tokens: OmniProperty[] }) {
                 <Link
                   to="/token/$id"
                   params={{ id: String(t.propertyid) }}
-                  className="hover:text-primary font-semibold"
+                  className="hover:text-primary font-semibold flex items-center gap-2.5"
                 >
+                  <TokenIcon
+                    iconUri={iconMap.get(t.propertyid) ?? iconFromTokenData(t.data)}
+                    seed={t.propertyid}
+                    size="sm"
+                  />
                   {t.name}
                 </Link>
               </td>
