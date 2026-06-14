@@ -68,11 +68,13 @@ export const setIcon = createServerFn({ method: "POST" })
     const message = iconChallenge(data.propertyId, data.iconUri, data.timestamp);
 
     // Verify on the server — Node's bitcoinjs-message works the same as in-browser.
-    const { default: bitcoinMessage } = await import("bitcoinjs-message");
+    const bm = await import("bitcoinjs-message");
+    const verify = (bm as unknown as { verify?: typeof bm.verify; default?: { verify: typeof bm.verify } }).verify
+      ?? (bm as unknown as { default: { verify: typeof bm.verify } }).default.verify;
     const { TXC } = await import("./txc-network");
     let valid = false;
     try {
-      valid = bitcoinMessage.verify(message, property.issuer, data.signature, TXC.messagePrefix);
+      valid = verify(message, property.issuer, data.signature, TXC.messagePrefix);
     } catch (e) {
       throw new Error(
         `Signature verification failed: ${e instanceof Error ? e.message : String(e)}`,
