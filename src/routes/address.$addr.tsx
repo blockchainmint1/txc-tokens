@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Layout } from "@/components/site/Layout";
 import { Hash } from "@/components/site/Mono";
 import { getAddressBalances } from "@/lib/omni.functions";
-import { isLikelyTxcAddress } from "@/lib/tx-builder";
+import { isLikelyTxcAddress } from "@/lib/address";
 
 export const Route = createFileRoute("/address/$addr")({
   beforeLoad: ({ params }) => {

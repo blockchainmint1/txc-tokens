@@ -10,7 +10,7 @@ import { IconUpdateForm } from "@/components/site/IconUpdateForm";
 import { getBalance, getToken } from "@/lib/omni.functions";
 import { getIcon } from "@/lib/icons.functions";
 import { iconFromTokenData } from "@/lib/icons";
-import { isLikelyTxcAddress } from "@/lib/tx-builder";
+import { isLikelyTxcAddress } from "@/lib/address";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
