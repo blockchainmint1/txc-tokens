@@ -5,7 +5,10 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-import { nodePolyfills } from "vite-plugin-node-polyfills";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const browserBuffer = require.resolve("buffer/index.js");
 
 export default defineConfig({
   tanstackStart: {
@@ -15,19 +18,23 @@ export default defineConfig({
   },
   vite: {
     plugins: [
-      // bitcoinjs-lib / ecpair reference the bare `Buffer` global and Node's
-      // `process`. Polyfill them for the client bundle only — the
-      // SSR/Worker runtime has real node:buffer.
-      // nodePolyfills() returns an ARRAY of plugins; map each one to add
-      // applyToEnvironment so it doesn't break SSR/Worker builds.
-      ...nodePolyfills({
-        include: ["buffer", "process"],
-        globals: { Buffer: true, process: true, global: true },
-        protocolImports: false,
-      }).map((p) => ({
-        ...p,
-        applyToEnvironment: (env: { name: string }) => env.name === "client",
-      })),
+      // bitcoinjs-lib needs the browser Buffer package in the client bundle.
+      // Keep this alias client-only so SSR/Worker builds keep real node:buffer.
+      {
+        name: "client-buffer-alias",
+        configEnvironment(name: string) {
+          if (name !== "client") return;
+          return {
+            resolve: {
+              alias: [
+                { find: /^buffer$/, replacement: browserBuffer },
+                { find: /^buffer\/$/, replacement: browserBuffer },
+                { find: /^node:buffer$/, replacement: browserBuffer },
+              ],
+            },
+          };
+        },
+      },
     ],
   },
 });
