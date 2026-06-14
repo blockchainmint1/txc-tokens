@@ -14,7 +14,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SignAndBroadcast } from "@/components/site/SignAndBroadcast";
+import { TokenIcon } from "@/components/site/TokenIcon";
 import { payloadIssueManaged } from "@/lib/omni.functions";
+import { embedIconInData, isValidIconUri } from "@/lib/icons";
 
 export const Route = createFileRoute("/create")({
   head: () => ({
@@ -38,8 +40,13 @@ function CreatePage() {
   const [subcategory, setSubcategory] = useState("");
   const [url, setUrl] = useState("");
   const [data, setData] = useState("");
+  const [iconUri, setIconUri] = useState("");
 
-  const canSubmit = name.trim().length > 0;
+  const iconUriTrimmed = iconUri.trim();
+  const iconUriOk = iconUriTrimmed === "" || isValidIconUri(iconUriTrimmed);
+  const encodedData = iconUriOk && iconUriTrimmed ? embedIconInData(data, iconUriTrimmed) : data;
+  const dataTooLong = encodedData.length > 255;
+  const canSubmit = name.trim().length > 0 && iconUriOk && !dataTooLong;
 
   return (
     <Layout>
@@ -110,7 +117,34 @@ function CreatePage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="data">Data</Label>
+            <Label htmlFor="iconUri">Icon</Label>
+            <div className="flex items-center gap-3">
+              <TokenIcon
+                iconUri={iconUriOk ? iconUriTrimmed : null}
+                seed={name || "preview"}
+                size="md"
+              />
+              <Input
+                id="iconUri"
+                value={iconUri}
+                onChange={(e) => setIconUri(e.target.value)}
+                placeholder="ipfs://Qm… or https://…"
+                className="font-mono"
+                maxLength={255}
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Optional. Stored on-chain inside the data field — you can change it later by signing.
+            </p>
+            {iconUriTrimmed && !iconUriOk && (
+              <p className="text-[11px] text-destructive">
+                Must start with <code>ipfs://</code> or <code>https://</code>.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="data">Data (extra notes)</Label>
             <Textarea
               id="data"
               value={data}
@@ -119,6 +153,12 @@ function CreatePage() {
               maxLength={255}
               rows={2}
             />
+            <p className="text-[11px] text-muted-foreground">
+              On-chain payload: <span className="font-mono">{encodedData.length}</span>/255 chars
+              {dataTooLong && (
+                <span className="text-destructive"> — too long, shorten notes or icon URL</span>
+              )}
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-2">
