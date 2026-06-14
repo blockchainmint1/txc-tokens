@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { Layout } from "@/components/site/Layout";
 import { Hash, Tag } from "@/components/site/Mono";
 import { TokenIcon } from "@/components/site/TokenIcon";
-import { listTokens, type OmniProperty } from "@/lib/omni.functions";
+import { listTokens, refreshTokenCache, type OmniProperty } from "@/lib/omni.functions";
 import { listIcons } from "@/lib/icons.functions";
 import { iconFromTokenData } from "@/lib/icons";
 import { Input } from "@/components/ui/input";
