@@ -1,5 +1,5 @@
 // Must be imported BEFORE bitcoinjs-lib or any dep that touches Buffer at module scope.
-import { Buffer as BrowserBuffer } from "buffer";
+import { Buffer as BrowserBuffer } from "vite-plugin-node-polyfills/shims/buffer";
 
 export const Buffer = BrowserBuffer as unknown as BufferConstructor;
 
