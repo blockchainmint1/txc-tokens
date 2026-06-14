@@ -10,7 +10,10 @@ import { Buffer } from "buffer";
 import bs58check from "bs58check";
 import { ECPairFactory } from "ecpair";
 import * as secp from "@bitcoinerlab/secp256k1";
-import * as bitcoinMessage from "bitcoinjs-message";
+// NOTE: bitcoinjs-message is intentionally NOT imported at module scope —
+// it throws during init in the browser bundle and breaks unrelated React
+// components (Radix Select/Switch handlers stop attaching). Lazy-load it
+// inside signMessageWithWif() below.
 
 import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
 import type { EsploraUtxo } from "./omni.functions";
@@ -48,7 +51,8 @@ export function isLikelyTxcAddress(addr: string): boolean {
  * Sign a UTF-8 message with the WIF using the TEXITcoin message-signing scheme.
  * Returns a base64 signature compatible with bitcoinjs-message.verify on the server.
  */
-export function signMessageWithWif(wif: string, message: string): string {
+export async function signMessageWithWif(wif: string, message: string): Promise<string> {
+  const bitcoinMessage = await import("bitcoinjs-message");
   const keyPair = ECPair.fromWIF(wif, TXC);
   if (!keyPair.privateKey) throw new Error("WIF has no private key");
   const sig = bitcoinMessage.sign(
