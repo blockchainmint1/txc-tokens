@@ -9,6 +9,26 @@ import { fileURLToPath } from "node:url";
 
 const browserBufferPath = fileURLToPath(new URL("./node_modules/buffer/index.js", import.meta.url));
 
+function bitcoinjsBrowserBufferPlugin() {
+  const bitcoinjsBufferRequireRE = /const buffer_1 = require\(['"]buffer['"]\);/g;
+  return {
+    name: "bitcoinjs-browser-buffer",
+    enforce: "pre" as const,
+    transform(code: string, id: string) {
+      if (!id.includes("/node_modules/bitcoinjs-lib/src/")) return null;
+      if (!bitcoinjsBufferRequireRE.test(code)) return null;
+      bitcoinjsBufferRequireRE.lastIndex = 0;
+      return {
+        code: code.replace(
+          bitcoinjsBufferRequireRE,
+          "const buffer_1 = { Buffer: globalThis.Buffer };",
+        ),
+        map: null,
+      };
+    },
+  };
+}
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
@@ -20,7 +40,7 @@ export default defineConfig({
     // at module initialization. Point that require at the real browser CJS
     // buffer package so CommonJS interop returns `{ Buffer }`, not an empty ESM
     // adapter namespace.
-    plugins: [],
+    plugins: [bitcoinjsBrowserBufferPlugin()],
     resolve: {
       alias: [{ find: /^buffer\/?$/, replacement: browserBufferPath }],
     },
