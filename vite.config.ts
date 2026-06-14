@@ -5,26 +5,11 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { fileURLToPath } from "node:url";
 
-function bitcoinjsBrowserBufferPlugin() {
-  const bitcoinjsBufferRequireRE = /const buffer_1 = require\(['"]buffer['"]\);/g;
-  return {
-    name: "bitcoinjs-browser-buffer",
-    enforce: "pre" as const,
-    transform(code: string, id: string) {
-      if (!id.includes("/node_modules/bitcoinjs-lib/src/")) return null;
-      if (!bitcoinjsBufferRequireRE.test(code)) return null;
-      bitcoinjsBufferRequireRE.lastIndex = 0;
-      return {
-        code: code.replace(
-          bitcoinjsBufferRequireRE,
-          "const buffer_1 = { Buffer: globalThis.Buffer };",
-        ),
-        map: null,
-      };
-    },
-  };
-}
+const browserBufferShim = fileURLToPath(
+  new URL("./node_modules/vite-plugin-node-polyfills/shims/buffer/dist/index.js", import.meta.url),
+);
 
 export default defineConfig({
   tanstackStart: {
@@ -33,11 +18,14 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    // bitcoinjs-lib is CommonJS and calls `require("buffer").Buffer.alloc(...)`
-    // at module initialization. In the production browser bundle, that Node
-    // builtin can resolve to an empty stub. The plugin above redirects those
-    // specific imports to the real browser Buffer already installed globally by
-    // src/lib/buffer-polyfill.ts.
-    plugins: [bitcoinjsBrowserBufferPlugin()],
+    // All transaction libraries must resolve Node's `buffer` builtin to a real
+    // browser ESM shim. Without this, the production bundle can hand CommonJS
+    // deps an empty builtin stub, so `require("buffer").Buffer.alloc` crashes.
+    resolve: {
+      alias: [
+        { find: /^buffer\/?$/, replacement: browserBufferShim },
+        { find: /^node:buffer$/, replacement: browserBufferShim },
+      ],
+    },
   },
 });
