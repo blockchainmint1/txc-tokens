@@ -1,12 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Plus, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Layout } from "@/components/site/Layout";
 import { Hash, Tag } from "@/components/site/Mono";
 import { TokenIcon } from "@/components/site/TokenIcon";
-import { listTokens, type OmniProperty } from "@/lib/omni.functions";
+import { listTokens, refreshTokenCache, type OmniProperty } from "@/lib/omni.functions";
 import { listIcons } from "@/lib/icons.functions";
 import { iconFromTokenData } from "@/lib/icons";
 import { Input } from "@/components/ui/input";
@@ -47,6 +47,23 @@ function TokenListPage() {
     return m;
   }, [icons]);
   const [filter, setFilter] = useState("");
+
+  // Kick off a background refresh of the on-chain cache; refetch the list
+  // when new tokens or updated supplies are written to the DB.
+  useEffect(() => {
+    let cancelled = false;
+    refreshTokenCache()
+      .then((r) => {
+        if (!cancelled && (r.added > 0 || r.updated > 0)) refetch();
+      })
+      .catch(() => {
+        /* ignore — cached data is still shown */
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const filtered = useMemo(() => {
     if (!data) return [];

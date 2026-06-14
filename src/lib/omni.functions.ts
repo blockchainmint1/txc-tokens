@@ -81,19 +81,127 @@ export type EsploraTx = {
 // Server functions
 // ---------------------------------------------------------------------------
 
+/**
+ * Fast list: returns cached token metadata from the database. If the cache is
+ * empty (first ever request) it falls back to a full node fetch and seeds
+ * the table so subsequent loads are instant.
+ *
+ * Call `refreshTokenCache()` from the client to pick up new properties and
+ * updated supply in the background.
+ */
 export const listTokens = createServerFn({ method: "GET" }).handler(
   async (): Promise<OmniProperty[]> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: cached, error } = await supabaseAdmin
+      .from("token_cache")
+      .select("*")
+      .order("property_id", { ascending: true });
+    if (error) throw new Error(`token_cache read: ${error.message}`);
+
+    if (cached && cached.length > 0) return cached.map(rowToProperty);
+
+    // Cold cache → fetch everything from the node and seed the table.
     const props = await rpc<Array<{ propertyid: number; name: string }>>("omni_listproperties");
-    // Skip property 0 (BTC analogue) and 1/2 (Omni/TestOmni) — they're not user tokens.
     const userIds = props.filter((p) => p.propertyid > 2).map((p) => p.propertyid);
     const details = await Promise.all(
-      userIds.map((id) =>
-        rpc<OmniProperty>("omni_getproperty", [id]).catch(() => null),
-      ),
+      userIds.map((id) => rpc<OmniProperty>("omni_getproperty", [id]).catch(() => null)),
     );
-    return details.filter((p): p is OmniProperty => p !== null);
+    const filtered = details.filter((p): p is OmniProperty => p !== null);
+    if (filtered.length > 0) {
+      await supabaseAdmin
+        .from("token_cache")
+        .upsert(filtered.map(propertyToRow), { onConflict: "property_id" });
+    }
+    return filtered;
   },
 );
+
+/**
+ * Background refresh: pulls only NEW property ids from the node, plus
+ * refreshes `totaltokens` on managed tokens (the only field that can change
+ * after issuance). Safe to call after every listTokens.
+ */
+export const refreshTokenCache = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ added: number; updated: number }> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [props, { data: existing }] = await Promise.all([
+      rpc<Array<{ propertyid: number; name: string }>>("omni_listproperties"),
+      supabaseAdmin.from("token_cache").select("property_id, managedissuance"),
+    ]);
+
+    const known = new Set((existing ?? []).map((r) => r.property_id));
+    const userIds = props.filter((p) => p.propertyid > 2).map((p) => p.propertyid);
+    const newIds = userIds.filter((id) => !known.has(id));
+    const managedIds = (existing ?? []).filter((r) => r.managedissuance).map((r) => r.property_id);
+
+    const [newDetails, managedDetails] = await Promise.all([
+      Promise.all(newIds.map((id) => rpc<OmniProperty>("omni_getproperty", [id]).catch(() => null))),
+      Promise.all(managedIds.map((id) => rpc<OmniProperty>("omni_getproperty", [id]).catch(() => null))),
+    ]);
+
+    const rows = [
+      ...newDetails.filter((p): p is OmniProperty => p !== null).map(propertyToRow),
+      ...managedDetails.filter((p): p is OmniProperty => p !== null).map(propertyToRow),
+    ];
+    if (rows.length > 0) {
+      await supabaseAdmin.from("token_cache").upsert(rows, { onConflict: "property_id" });
+    }
+    return { added: newDetails.filter(Boolean).length, updated: managedDetails.filter(Boolean).length };
+  },
+);
+
+type CachedTokenRow = {
+  property_id: number;
+  name: string;
+  category: string;
+  subcategory: string;
+  data: string;
+  url: string;
+  divisible: boolean;
+  issuer: string;
+  creationtxid: string;
+  fixedissuance: boolean;
+  managedissuance: boolean;
+  freezingenabled: boolean | null;
+  totaltokens: string;
+};
+
+function rowToProperty(r: CachedTokenRow): OmniProperty {
+  return {
+    propertyid: r.property_id,
+    name: r.name,
+    category: r.category,
+    subcategory: r.subcategory,
+    data: r.data,
+    url: r.url,
+    divisible: r.divisible,
+    issuer: r.issuer,
+    creationtxid: r.creationtxid,
+    fixedissuance: r.fixedissuance,
+    managedissuance: r.managedissuance,
+    freezingenabled: r.freezingenabled ?? undefined,
+    totaltokens: r.totaltokens,
+  };
+}
+
+function propertyToRow(p: OmniProperty) {
+  return {
+    property_id: p.propertyid,
+    name: p.name,
+    category: p.category ?? "",
+    subcategory: p.subcategory ?? "",
+    data: p.data ?? "",
+    url: p.url ?? "",
+    divisible: p.divisible,
+    issuer: p.issuer,
+    creationtxid: p.creationtxid,
+    fixedissuance: p.fixedissuance,
+    managedissuance: p.managedissuance,
+    freezingenabled: p.freezingenabled ?? null,
+    totaltokens: p.totaltokens ?? "0",
+    refreshed_at: new Date().toISOString(),
+  };
+}
 
 export const getToken = createServerFn({ method: "GET" })
   .inputValidator((d: { id: number }) => z.object({ id: z.number().int().positive() }).parse(d))
