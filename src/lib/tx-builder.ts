@@ -65,22 +65,14 @@ async function loadTxDeps() {
 export type BuiltTx = { rawHex: string; txid: string; feeSats: number };
 
 export async function deriveAddressFromWif(wif: string): Promise<string> {
-  console.log("[tx-builder] deriveAddressFromWif start, wif length:", wif.length);
   const { bitcoin, ECPair } = await loadTxDeps();
-  console.log("[tx-builder] calling ECPair.fromWIF");
-  const keyPair = ECPair.fromWIF(wif, TXC);
-  console.log("[tx-builder] keyPair", {
-    pubkeyType: typeof keyPair.publicKey,
-    pubkeyLen: keyPair.publicKey?.length,
-    isUint8: keyPair.publicKey instanceof Uint8Array,
-  });
+  let keyPair;
+  try {
+    keyPair = ECPair.fromWIF(wif, TXC);
+  } catch (e) {
+    throw new Error("Invalid WIF — check that you pasted the full TEXITcoin private key (starts with 'V', 52 chars).");
+  }
   const pubkeyBuf = Buffer.from(keyPair.publicKey);
-  console.log("[tx-builder] pubkey buffer", {
-    isBuffer: typeof (Buffer as unknown as { isBuffer?: (x: unknown) => boolean }).isBuffer === "function"
-      ? (Buffer as unknown as { isBuffer: (x: unknown) => boolean }).isBuffer(pubkeyBuf)
-      : "n/a",
-    len: pubkeyBuf?.length,
-  });
   const { address } = bitcoin.payments.p2pkh({
     pubkey: pubkeyBuf,
     network: TXC,
