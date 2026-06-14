@@ -11,6 +11,7 @@ import {
   getUtxos,
 } from "@/lib/omni.functions";
 import { isLikelyTxcAddress } from "@/lib/address";
+import { assertTxcWif } from "@/lib/wif";
 import { Hash } from "./Mono";
 
 type Status =
@@ -63,6 +64,12 @@ export function SignAndBroadcast({
       setDerivedAddress(null);
       return;
     }
+    try {
+      assertTxcWif(trimmed);
+    } catch {
+      setDerivedAddress(null);
+      return;
+    }
     import("@/lib/tx-builder")
       .then(({ deriveAddressFromWif }) => {
         return deriveAddressFromWif(trimmed);
@@ -89,6 +96,15 @@ export function SignAndBroadcast({
     const wifVal = wifRef.current.trim();
     if (!wifVal) {
       setStatus({ kind: "error", message: "Paste a WIF first." });
+      return;
+    }
+    try {
+      assertTxcWif(wifVal);
+    } catch (err) {
+      setStatus({
+        kind: "error",
+        message: err instanceof Error ? err.message : String(err),
+      });
       return;
     }
     if (recipient && !isLikelyTxcAddress(recipient)) {
