@@ -41,7 +41,23 @@ export function isLikelyTxcAddress(addr: string): boolean {
     return decoded.length === 21 && (decoded[0] === 0x42 || decoded[0] === 0x32);
   } catch {
     return false;
-  }
+}
+
+/**
+ * Sign a UTF-8 message with the WIF using the TEXITcoin message-signing scheme.
+ * Returns a base64 signature compatible with bitcoinjs-message.verify on the server.
+ */
+export function signMessageWithWif(wif: string, message: string): string {
+  const keyPair = ECPair.fromWIF(wif, TXC);
+  if (!keyPair.privateKey) throw new Error("WIF has no private key");
+  const sig = bitcoinMessage.sign(
+    message,
+    Buffer.from(keyPair.privateKey),
+    keyPair.compressed,
+    TXC.messagePrefix,
+  );
+  return sig.toString("base64");
+}
 }
 
 export type BuildArgs = {
