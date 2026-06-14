@@ -48,6 +48,23 @@ function TokenListPage() {
   }, [icons]);
   const [filter, setFilter] = useState("");
 
+  // Kick off a background refresh of the on-chain cache; refetch the list
+  // when new tokens or updated supplies are written to the DB.
+  useEffect(() => {
+    let cancelled = false;
+    refreshTokenCache({})
+      .then((r) => {
+        if (!cancelled && (r.added > 0 || r.updated > 0)) refetch();
+      })
+      .catch(() => {
+        /* ignore — cached data is still shown */
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const filtered = useMemo(() => {
     if (!data) return [];
     const q = filter.trim().toLowerCase();
