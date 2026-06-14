@@ -80,7 +80,7 @@ export function IconUpdateForm({
     try {
       const timestamp = Math.floor(Date.now() / 1000);
       const message = iconChallenge(propertyId, u, timestamp);
-      const signature = signMessageWithWif(w, message);
+      const signature = await signMessageWithWif(w, message);
 
       setStatus({ kind: "saving" });
       await setIcon({ data: { propertyId, iconUri: u, timestamp, signature } });
