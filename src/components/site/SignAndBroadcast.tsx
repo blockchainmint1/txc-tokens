@@ -166,7 +166,10 @@ export function SignAndBroadcast({
           id="wif"
           type="password"
           value={wif}
-          onChange={(e) => setWif(e.target.value)}
+          onChange={(e) => {
+            setWif(e.target.value);
+            setDerivedAddress(null);
+          }}
           autoComplete="off"
           spellCheck={false}
           placeholder="V… (52 chars)"

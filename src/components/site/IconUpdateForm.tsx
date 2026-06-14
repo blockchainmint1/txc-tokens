@@ -43,34 +43,6 @@ export function IconUpdateForm({
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const t = wif.trim();
-    if (!t) {
-      setDerivedAddress(null);
-      return;
-    }
-    try {
-      assertTxcWif(t);
-    } catch {
-      setDerivedAddress(null);
-      return;
-    }
-    import("@/lib/tx-builder")
-      .then(({ deriveAddressFromWif }) => {
-        return deriveAddressFromWif(t);
-      })
-      .then((address) => {
-        if (!cancelled) setDerivedAddress(address);
-      })
-      .catch(() => {
-        if (!cancelled) setDerivedAddress(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [wif]);
-
   const mismatch = derivedAddress && derivedAddress !== issuerAddress;
   const validUri = iconUri.trim() && isValidIconUri(iconUri.trim());
   const busy = status.kind === "signing" || status.kind === "saving";
@@ -97,19 +69,16 @@ export function IconUpdateForm({
       });
       return;
     }
-    if (mismatch) {
-      setStatus({
-        kind: "error",
-        message: `This WIF signs as ${derivedAddress}, not the issuer ${issuerAddress}.`,
-      });
-      return;
-    }
-
     setStatus({ kind: "signing" });
     try {
       const timestamp = Math.floor(Date.now() / 1000);
       const message = iconChallenge(propertyId, u, timestamp);
-      const { signMessageWithWif } = await import("@/lib/tx-builder");
+      const { deriveAddressFromWif, signMessageWithWif } = await import("@/lib/tx-builder");
+      const signerAddress = await deriveAddressFromWif(w);
+      setDerivedAddress(signerAddress);
+      if (signerAddress !== issuerAddress) {
+        throw new Error(`This WIF signs as ${signerAddress}, not the issuer ${issuerAddress}.`);
+      }
       const signature = await signMessageWithWif(w, message);
 
       setStatus({ kind: "saving" });
@@ -171,7 +140,10 @@ export function IconUpdateForm({
           id="iconWif"
           type="password"
           value={wif}
-          onChange={(e) => setWif(e.target.value)}
+          onChange={(e) => {
+            setWif(e.target.value);
+            setDerivedAddress(null);
+          }}
           autoComplete="off"
           spellCheck={false}
           placeholder="V… (52 chars)"
