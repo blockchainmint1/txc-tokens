@@ -9,7 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as SendRouteImport } from './routes/send'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TokenIdRouteImport } from './routes/token.$id'
@@ -17,9 +19,19 @@ import { Route as AddressAddrRouteImport } from './routes/address.$addr'
 import { Route as TokenIdMintRouteImport } from './routes/token.$id.mint'
 import { Route as TokenIdBurnRouteImport } from './routes/token.$id.burn'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SendRoute = SendRouteImport.update({
   id: '/send',
   path: '/send',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateRoute = CreateRouteImport.update({
@@ -56,7 +68,9 @@ const TokenIdBurnRoute = TokenIdBurnRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/create': typeof CreateRoute
+  '/privacy': typeof PrivacyRoute
   '/send': typeof SendRoute
+  '/terms': typeof TermsRoute
   '/address/$addr': typeof AddressAddrRoute
   '/token/$id': typeof TokenIdRouteWithChildren
   '/token/$id/burn': typeof TokenIdBurnRoute
@@ -65,7 +79,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/create': typeof CreateRoute
+  '/privacy': typeof PrivacyRoute
   '/send': typeof SendRoute
+  '/terms': typeof TermsRoute
   '/address/$addr': typeof AddressAddrRoute
   '/token/$id': typeof TokenIdRouteWithChildren
   '/token/$id/burn': typeof TokenIdBurnRoute
@@ -75,7 +91,9 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/create': typeof CreateRoute
+  '/privacy': typeof PrivacyRoute
   '/send': typeof SendRoute
+  '/terms': typeof TermsRoute
   '/address/$addr': typeof AddressAddrRoute
   '/token/$id': typeof TokenIdRouteWithChildren
   '/token/$id/burn': typeof TokenIdBurnRoute
@@ -86,7 +104,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/create'
+    | '/privacy'
     | '/send'
+    | '/terms'
     | '/address/$addr'
     | '/token/$id'
     | '/token/$id/burn'
@@ -95,7 +115,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/create'
+    | '/privacy'
     | '/send'
+    | '/terms'
     | '/address/$addr'
     | '/token/$id'
     | '/token/$id/burn'
@@ -104,7 +126,9 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/create'
+    | '/privacy'
     | '/send'
+    | '/terms'
     | '/address/$addr'
     | '/token/$id'
     | '/token/$id/burn'
@@ -114,18 +138,34 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CreateRoute: typeof CreateRoute
+  PrivacyRoute: typeof PrivacyRoute
   SendRoute: typeof SendRoute
+  TermsRoute: typeof TermsRoute
   AddressAddrRoute: typeof AddressAddrRoute
   TokenIdRoute: typeof TokenIdRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/send': {
       id: '/send'
       path: '/send'
       fullPath: '/send'
       preLoaderRoute: typeof SendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create': {
@@ -189,7 +229,9 @@ const TokenIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CreateRoute: CreateRoute,
+  PrivacyRoute: PrivacyRoute,
   SendRoute: SendRoute,
+  TermsRoute: TermsRoute,
   AddressAddrRoute: AddressAddrRoute,
   TokenIdRoute: TokenIdRouteWithChildren,
 }
