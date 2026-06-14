@@ -1,4 +1,4 @@
-import { Buffer as BrowserBuffer } from "buffer/index.js";
+import { Buffer as BrowserBuffer } from "buffer/";
 
 export const Buffer = BrowserBuffer;
 export const INSPECT_MAX_BYTES = 50;
