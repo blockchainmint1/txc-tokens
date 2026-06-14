@@ -9,6 +9,7 @@ import { iconChallenge, isValidIconUri } from "@/lib/icons";
 import { setIcon } from "@/lib/icons.functions";
 import { Hash } from "./Mono";
 import { TokenIcon } from "./TokenIcon";
+import { IconUploadButton } from "./IconUploadButton";
 
 type Status =
   | { kind: "idle" }

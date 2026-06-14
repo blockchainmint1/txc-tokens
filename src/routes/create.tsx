@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { SignAndBroadcast } from "@/components/site/SignAndBroadcast";
 import { TokenIcon } from "@/components/site/TokenIcon";
+import { IconUploadButton } from "@/components/site/IconUploadButton";
 import { payloadIssueManaged } from "@/lib/omni.functions";
 import { embedIconInData, isValidIconUri } from "@/lib/icons";
 
@@ -133,8 +134,9 @@ function CreatePage() {
                 maxLength={255}
               />
             </div>
+            <IconUploadButton onUploaded={(uri) => setIconUri(uri)} />
             <p className="text-[11px] text-muted-foreground">
-              Optional. Stored on-chain inside the data field — you can change it later by signing.
+              Stored on-chain inside the data field — you can change it later by signing.
             </p>
             {iconUriTrimmed && !iconUriOk && (
               <p className="text-[11px] text-destructive">
