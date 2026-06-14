@@ -1,6 +1,17 @@
 // Client-safe icon helpers: parse data field, resolve ipfs:// URIs, generate identicons.
-// Gateway is centralised here — swap when you tell me the production one to use.
-export const IPFS_GATEWAY = "https://ipfs.io/ipfs/";
+// The IPFS gateway is configurable at runtime — call setIpfsGateway() once on
+// app boot (we fetch it from the server, where PINATA_GW lives).
+let ipfsGateway = "https://ipfs.io/ipfs/";
+
+export function setIpfsGateway(gateway: string) {
+  if (gateway && /^https?:\/\//i.test(gateway)) {
+    ipfsGateway = gateway.endsWith("/") ? gateway : `${gateway}/`;
+  }
+}
+
+export function getCurrentIpfsGateway(): string {
+  return ipfsGateway;
+}
 
 /** Try to parse a token's on-chain `data` field for `{"icon":"..."}`. */
 export function iconFromTokenData(data: string | undefined | null): string | null {
