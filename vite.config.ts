@@ -19,7 +19,7 @@ export default defineConfig({
     plugins: [],
     resolve: {
       alias: {
-        buffer: "buffer/",
+        buffer: "/src/lib/buffer-module.ts",
       },
     },
   },
