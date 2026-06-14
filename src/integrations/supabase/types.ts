@@ -14,7 +14,39 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      token_icons: {
+        Row: {
+          created_at: string
+          icon_uri: string
+          issuer_address: string
+          property_id: number
+          signature: string
+          signed_at: string
+          signed_message: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          icon_uri: string
+          issuer_address: string
+          property_id: number
+          signature: string
+          signed_at?: string
+          signed_message: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          icon_uri?: string
+          issuer_address?: string
+          property_id?: number
+          signature?: string
+          signed_at?: string
+          signed_message?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
