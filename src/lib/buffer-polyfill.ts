@@ -5,7 +5,15 @@ import { Buffer as BrowserBuffer } from "vite-plugin-node-polyfills/shims/buffer
 export const Buffer = BrowserBuffer as unknown as BufferConstructor;
 
 const g = globalThis as { Buffer?: typeof Buffer; global?: unknown };
-if (!g.Buffer) g.Buffer = Buffer;
+const globalBuffer = g.Buffer as unknown as Partial<BufferConstructor> | undefined;
+const hasUsableGlobalBuffer =
+  typeof globalBuffer?.alloc === "function" &&
+  typeof globalBuffer?.allocUnsafe === "function" &&
+  typeof globalBuffer?.from === "function" &&
+  typeof globalBuffer?.concat === "function" &&
+  typeof globalBuffer?.isBuffer === "function";
+
+if (!hasUsableGlobalBuffer) g.Buffer = Buffer;
 if (!g.global) g.global = globalThis;
 
 // Logging so we can diagnose missing-method issues in production.
