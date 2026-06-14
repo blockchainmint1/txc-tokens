@@ -10,6 +10,7 @@ import { Buffer } from "buffer";
 import bs58check from "bs58check";
 import { ECPairFactory } from "ecpair";
 import * as secp from "@bitcoinerlab/secp256k1";
+import * as bitcoinMessage from "bitcoinjs-message";
 
 import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
 import type { EsploraUtxo } from "./omni.functions";
