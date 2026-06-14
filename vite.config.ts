@@ -5,10 +5,6 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const browserBuffer = require.resolve("buffer/index.js");
 
 export default defineConfig({
   tanstackStart: {
@@ -17,24 +13,9 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    plugins: [
-      // bitcoinjs-lib needs the browser Buffer package in the client bundle.
-      // Keep this alias client-only so SSR/Worker builds keep real node:buffer.
-      {
-        name: "client-buffer-alias",
-        configEnvironment(name: string) {
-          if (name !== "client") return;
-          return {
-            resolve: {
-              alias: [
-                { find: /^buffer$/, replacement: browserBuffer },
-                { find: /^buffer\/$/, replacement: browserBuffer },
-                { find: /^node:buffer$/, replacement: browserBuffer },
-              ],
-            },
-          };
-        },
-      },
-    ],
+    // Buffer is installed and imported explicitly in src/lib/buffer-polyfill.ts.
+    // Avoid vite-plugin-node-polyfills here: its production/Rolldown shim is the
+    // source of the missing-export build failure in the server bundle.
+    plugins: [],
   },
 });
