@@ -6,6 +6,11 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const browserBufferPath = require.resolve("buffer/");
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
@@ -13,14 +18,14 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    // Buffer is installed and imported explicitly in src/lib/buffer-polyfill.ts.
-    // Avoid vite-plugin-node-polyfills here: its production/Rolldown shim is the
-    // source of the missing-export build failure in the server bundle.
+    // Point bitcoinjs-lib's `require("buffer")` at the real browser Buffer package.
+    // A local shim alias compiles to an empty module in the production chunk, causing
+    // bitcoinjs-lib/src/types.js to crash at `Buffer.alloc(...)`.
     plugins: [],
     resolve: {
       alias: {
-        "buffer/": "buffer/",
-        buffer: "/src/lib/buffer-module.ts",
+        buffer: browserBufferPath,
+        "buffer/": browserBufferPath,
       },
     },
   },
