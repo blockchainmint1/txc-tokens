@@ -43,32 +43,48 @@ export function Layout({ children }: { children: ReactNode }) {
       <main className="flex-1 mx-auto w-full max-w-6xl px-4 sm:px-6 py-8">{children}</main>
 
       <footer className="border-t border-border/60 mt-12">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 flex flex-col gap-3 text-xs text-muted-foreground">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-muted-foreground text-center">
           <span>
-            <span className="text-primary">omni</span> · class-c on texitcoin · keys stay in
-            your browser
-          </span>
-          <span className="font-mono">
+            part of the{" "}
             <a
-              href="https://mempool.texitcoin.org"
+              href="https://honest.money"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-primary"
+              className="text-primary hover:underline"
             >
-              mempool ↗
-            </a>
-            <span className="mx-2 opacity-40">|</span>
-            <a
-              href="https://explorer.texitcoin.org"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-primary"
-            >
-              explorer ↗
-            </a>
+              honest.money
+            </a>{" "}
+            ecosystem
           </span>
+          <span className="opacity-40">|</span>
+          <Link to="/terms" className="hover:text-primary">
+            terms
+          </Link>
+          <span className="opacity-40">|</span>
+          <Link to="/privacy" className="hover:text-primary">
+            privacy
+          </Link>
+          <span className="opacity-40">|</span>
+          <a
+            href="https://mempool.texitcoin.org"
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono hover:text-primary"
+          >
+            mempool ↗
+          </a>
+          <span className="opacity-40">|</span>
+          <a
+            href="https://explorer.texitcoin.org"
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono hover:text-primary"
+          >
+            explorer ↗
+          </a>
         </div>
       </footer>
+
     </div>
   );
 }
