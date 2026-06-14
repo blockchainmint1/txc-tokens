@@ -5,9 +5,26 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-import { fileURLToPath } from "node:url";
 
-const browserBufferPath = fileURLToPath(new URL("./node_modules/buffer/index.js", import.meta.url));
+function bitcoinjsBrowserBufferPlugin() {
+  const bitcoinjsBufferRequireRE = /const buffer_1 = require\(['"]buffer['"]\);/g;
+  return {
+    name: "bitcoinjs-browser-buffer",
+    enforce: "pre" as const,
+    transform(code: string, id: string) {
+      if (!id.includes("/node_modules/bitcoinjs-lib/src/")) return null;
+      if (!bitcoinjsBufferRequireRE.test(code)) return null;
+      bitcoinjsBufferRequireRE.lastIndex = 0;
+      return {
+        code: code.replace(
+          bitcoinjsBufferRequireRE,
+          "const buffer_1 = { Buffer: globalThis.Buffer };",
+        ),
+        map: null,
+      };
+    },
+  };
+}
 
 export default defineConfig({
   tanstackStart: {
@@ -17,12 +34,10 @@ export default defineConfig({
   },
   vite: {
     // bitcoinjs-lib is CommonJS and calls `require("buffer").Buffer.alloc(...)`
-    // at module initialization. Point that require at the real browser CJS
-    // buffer package so CommonJS interop returns `{ Buffer }`, not an empty ESM
-    // adapter namespace.
-    plugins: [],
-    resolve: {
-      alias: [{ find: /^buffer\/?$/, replacement: browserBufferPath }],
-    },
+    // at module initialization. In the production browser bundle, that Node
+    // builtin can resolve to an empty stub. The plugin above redirects those
+    // specific imports to the real browser Buffer already installed globally by
+    // src/lib/buffer-polyfill.ts.
+    plugins: [bitcoinjsBrowserBufferPlugin()],
   },
 });
