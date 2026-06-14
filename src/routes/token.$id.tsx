@@ -150,7 +150,22 @@ function TokenDetailPage() {
         )}
       </div>
 
-      <BalanceLookup propertyId={token.propertyid} />
+      <div className="grid lg:grid-cols-2 gap-6">
+        <BalanceLookup propertyId={token.propertyid} />
+        <div className="rounded-md border border-border bg-card/40 p-4">
+          <h2 className="text-sm font-semibold mb-3">
+            <span className="text-muted-foreground">icon</span>
+            <span className="text-primary">/</span>
+            <span>set or update</span>
+          </h2>
+          <IconUpdateForm
+            propertyId={token.propertyid}
+            issuerAddress={token.issuer}
+            currentIcon={activeIcon}
+            onSaved={() => refetchIcon()}
+          />
+        </div>
+      </div>
     </Layout>
   );
 }
