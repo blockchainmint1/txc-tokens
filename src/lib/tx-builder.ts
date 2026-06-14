@@ -16,6 +16,7 @@ import * as secp from "@bitcoinerlab/secp256k1";
 
 import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
 import type { EsploraUtxo } from "./omni.functions";
+import { isLikelyTxcAddress } from "./address";
 export { isLikelyTxcAddress } from "./address";
 
 const ECPair = ECPairFactory(secp);
