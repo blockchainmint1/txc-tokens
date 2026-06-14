@@ -1,0 +1,157 @@
+// Client-side TEXITcoin transaction builder for Omni Class-C transactions.
+// WIF stays in this module — never leaves the browser.
+//
+// Layout of every Omni tx we build (3 outputs in this exact order):
+//   1. OP_RETURN  "omni" + payload      0 sat
+//   2. P2PKH dust to recipient           10,000 sat
+//   3. P2PKH change back to issuer       remainder
+import * as bitcoin from "bitcoinjs-lib";
+import { Buffer } from "buffer";
+import bs58check from "bs58check";
+import { ECPairFactory } from "ecpair";
+import * as secp from "@bitcoinerlab/secp256k1";
+
+import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
+import type { EsploraUtxo } from "./omni.functions";
+
+const ECPair = ECPairFactory(secp);
+// Some Buffer-based libs blow up under strict ESM without a global. Safe no-op
+// in environments where Buffer is already global.
+if (typeof globalThis !== "undefined" && !(globalThis as { Buffer?: unknown }).Buffer) {
+  (globalThis as { Buffer: typeof Buffer }).Buffer = Buffer;
+}
+
+export type BuiltTx = { rawHex: string; txid: string; feeSats: number };
+
+export function deriveAddressFromWif(wif: string): string {
+  const keyPair = ECPair.fromWIF(wif, TXC);
+  const { address } = bitcoin.payments.p2pkh({
+    pubkey: Buffer.from(keyPair.publicKey),
+    network: TXC,
+  });
+  if (!address) throw new Error("Failed to derive address from WIF");
+  return address;
+}
+
+/** Confirm that a base58check string looks like a TXC P2PKH address. */
+export function isLikelyTxcAddress(addr: string): boolean {
+  try {
+    const decoded = bs58check.decode(addr.trim());
+    return decoded.length === 21 && (decoded[0] === 0x42 || decoded[0] === 0x32);
+  } catch {
+    return false;
+  }
+}
+
+export type BuildArgs = {
+  wif: string;
+  payloadHex: string;
+  utxos: EsploraUtxo[];
+  /** Raw tx hex for each input (Esplora gives txid only — we need full tx for nonWitnessUtxo). */
+  rawTxByTxid: Record<string, string>;
+  /** If omitted, recipient = issuer address (for mint / burn). */
+  recipientAddress?: string;
+  feeRateSatPerVb: number;
+};
+
+/**
+ * Build, sign, and serialize an Omni Class-C tx. Returns raw hex ready for
+ * broadcast.
+ */
+export function buildOmniTx({
+  wif,
+  payloadHex,
+  utxos,
+  rawTxByTxid,
+  recipientAddress,
+  feeRateSatPerVb,
+}: BuildArgs): BuiltTx {
+  if (utxos.length === 0) throw new Error("Issuer address has no spendable UTXOs");
+
+  const keyPair = ECPair.fromWIF(wif, TXC);
+  const pubkey = Buffer.from(keyPair.publicKey);
+  const { address: issuer, output: issuerScript } = bitcoin.payments.p2pkh({
+    pubkey,
+    network: TXC,
+  });
+  if (!issuer || !issuerScript) throw new Error("Could not derive issuer P2PKH from WIF");
+
+  const recipient = recipientAddress?.trim() || issuer;
+  if (!isLikelyTxcAddress(recipient)) throw new Error("Recipient address is not a valid TXC address");
+
+  // OP_RETURN payload — "omni" magic + payload hex, nothing else prepended.
+  const opReturnData = Buffer.concat([
+    Buffer.from(OMNI_MAGIC, "ascii"),
+    Buffer.from(payloadHex, "hex"),
+  ]);
+  if (opReturnData.length > 80) {
+    throw new Error(
+      `OP_RETURN payload is ${opReturnData.length} bytes (max 80). Shorten the memo / grant data.`,
+    );
+  }
+  const opReturnScript = bitcoin.payments.embed({ data: [opReturnData] }).output;
+  if (!opReturnScript) throw new Error("Failed to build OP_RETURN script");
+
+  // Sort UTXOs: confirmed first, largest first within each group (greedy).
+  const sorted = [...utxos].sort((a, b) => {
+    const ac = a.status.confirmed ? 1 : 0;
+    const bc = b.status.confirmed ? 1 : 0;
+    if (ac !== bc) return bc - ac;
+    return b.value - a.value;
+  });
+
+  // Iteratively add inputs until we cover dust + fee.
+  // Rough vsize estimate for P2PKH: 10 (overhead) + 148 per input + 34 per output.
+  // Two P2PKH outputs (dust + change) + one OP_RETURN (~10 + payload bytes).
+  const opReturnVbytes = 10 + Math.ceil(opReturnData.length);
+  const baseVbytes = 10 + 34 * 2 + opReturnVbytes;
+  let chosen: EsploraUtxo[] = [];
+  let inputSats = 0;
+  let feeSats = 0;
+  let needed = 0;
+  for (const u of sorted) {
+    chosen.push(u);
+    inputSats += u.value;
+    const vbytes = baseVbytes + 148 * chosen.length;
+    feeSats = Math.ceil(vbytes * feeRateSatPerVb);
+    needed = TXC_DUST_SATS + feeSats;
+    if (inputSats >= needed) break;
+  }
+  if (inputSats < needed) {
+    throw new Error(
+      `Not enough funds. Need ${needed} sats (dust ${TXC_DUST_SATS} + fee ${feeSats}); have ${inputSats}.`,
+    );
+  }
+  const changeSats = inputSats - TXC_DUST_SATS - feeSats;
+
+  const psbt = new bitcoin.Psbt({ network: TXC });
+  for (const u of chosen) {
+    const rawHex = rawTxByTxid[u.txid];
+    if (!rawHex) throw new Error(`Missing raw tx for input ${u.txid}`);
+    psbt.addInput({
+      hash: u.txid,
+      index: u.vout,
+      nonWitnessUtxo: Buffer.from(rawHex, "hex"),
+    });
+  }
+  psbt.addOutput({ script: opReturnScript, value: 0 });
+  psbt.addOutput({ address: recipient, value: TXC_DUST_SATS });
+  // If change is below dust, fold it into the fee (avoids a "dust change" reject).
+  if (changeSats >= TXC_DUST_SATS) {
+    psbt.addOutput({ address: issuer, value: changeSats });
+  } else {
+    feeSats += changeSats;
+  }
+
+  // bitcoinjs-lib expects a Signer with sign(hash) → Buffer. ECPair v3 provides that.
+  // The signer's publicKey is a Uint8Array; coerce to Buffer for libs that expect it.
+  const signer = {
+    publicKey: pubkey,
+    sign: (hash: Buffer) => Buffer.from(keyPair.sign(hash)),
+  };
+  for (let i = 0; i < chosen.length; i++) psbt.signInput(i, signer);
+  psbt.finalizeAllInputs();
+
+  const tx = psbt.extractTransaction();
+  return { rawHex: tx.toHex(), txid: tx.getId(), feeSats };
+}

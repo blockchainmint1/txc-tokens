@@ -1,0 +1,263 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+// ---------------------------------------------------------------------------
+// Internal helpers — invoked only inside .handler() bodies so secrets and the
+// Esplora base URL stay out of the client bundle.
+// ---------------------------------------------------------------------------
+
+async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
+  const url = process.env.TXC_RPC_ADDRESS;
+  const user = process.env.TXC_RPC_USER;
+  const pass = process.env.TXC_RPC_PASSWORD;
+  if (!url || !user || !pass) {
+    throw new Error("TXC RPC credentials not configured");
+  }
+  const auth = Buffer.from(`${user}:${pass}`).toString("base64");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Basic ${auth}`,
+    },
+    body: JSON.stringify({ jsonrpc: "1.0", id: "x", method, params }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`RPC ${method} HTTP ${res.status}: ${text.slice(0, 200)}`);
+  }
+  const json = (await res.json()) as { result?: T; error?: { message: string } };
+  if (json.error) throw new Error(`RPC ${method}: ${json.error.message}`);
+  return json.result as T;
+}
+
+const ESPLORA = "https://mempool.texitcoin.org/api";
+
+async function esplora<T>(path: string): Promise<T> {
+  const res = await fetch(`${ESPLORA}${path}`);
+  if (!res.ok) throw new Error(`Esplora ${path} HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type OmniProperty = {
+  propertyid: number;
+  name: string;
+  category: string;
+  subcategory: string;
+  data: string;
+  url: string;
+  divisible: boolean;
+  issuer: string;
+  creationtxid: string;
+  fixedissuance: boolean;
+  managedissuance: boolean;
+  freezingenabled?: boolean;
+  totaltokens: string;
+};
+
+export type OmniBalance = {
+  balance: string;
+  reserved: string;
+  frozen?: string;
+};
+
+export type EsploraUtxo = {
+  txid: string;
+  vout: number;
+  value: number;
+  status: { confirmed: boolean; block_height?: number };
+};
+
+export type EsploraTx = {
+  txid: string;
+  status: { confirmed: boolean; block_height?: number; block_time?: number };
+};
+
+// ---------------------------------------------------------------------------
+// Server functions
+// ---------------------------------------------------------------------------
+
+export const listTokens = createServerFn({ method: "GET" }).handler(
+  async (): Promise<OmniProperty[]> => {
+    const props = await rpc<Array<{ propertyid: number; name: string }>>("omni_listproperties");
+    // Skip property 0 (BTC analogue) and 1/2 (Omni/TestOmni) — they're not user tokens.
+    const userIds = props.filter((p) => p.propertyid > 2).map((p) => p.propertyid);
+    const details = await Promise.all(
+      userIds.map((id) =>
+        rpc<OmniProperty>("omni_getproperty", [id]).catch(() => null),
+      ),
+    );
+    return details.filter((p): p is OmniProperty => p !== null);
+  },
+);
+
+export const getToken = createServerFn({ method: "GET" })
+  .inputValidator((d: { id: number }) => z.object({ id: z.number().int().positive() }).parse(d))
+  .handler(async ({ data }): Promise<OmniProperty> => {
+    return rpc<OmniProperty>("omni_getproperty", [data.id]);
+  });
+
+export const getAddressBalances = createServerFn({ method: "GET" })
+  .inputValidator((d: { address: string }) =>
+    z.object({ address: z.string().min(26).max(64) }).parse(d),
+  )
+  .handler(
+    async ({ data }): Promise<Array<{ propertyid: number; name: string; balance: string }>> => {
+      type Row = { propertyid: number; name: string; balance: string };
+      try {
+        return await rpc<Row[]>("omni_getallbalancesforaddress", [data.address]);
+      } catch {
+        return [];
+      }
+    },
+  );
+
+export const getBalance = createServerFn({ method: "GET" })
+  .inputValidator((d: { address: string; id: number }) =>
+    z
+      .object({ address: z.string().min(26).max(64), id: z.number().int().positive() })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<OmniBalance> => {
+    return rpc<OmniBalance>("omni_getbalance", [data.address, data.id]);
+  });
+
+// ----- Payload builders -----
+
+const amountSchema = z
+  .string()
+  .regex(/^\d+(\.\d{1,8})?$/, "Amount must be a non-negative number with up to 8 decimals");
+
+export const payloadIssueManaged = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        ecosystem: z.union([z.literal(1), z.literal(2)]),
+        divisible: z.boolean(),
+        category: z.string().max(255),
+        subcategory: z.string().max(255),
+        name: z.string().min(1).max(255),
+        url: z.string().max(255),
+        data: z.string().max(255),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<string> => {
+    return rpc<string>("omni_createpayload_issuancemanaged", [
+      data.ecosystem,
+      data.divisible ? 2 : 1,
+      0,
+      data.category,
+      data.subcategory,
+      data.name,
+      data.url,
+      data.data,
+    ]);
+  });
+
+export const payloadGrant = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        propertyId: z.number().int().positive(),
+        amount: amountSchema,
+        grantData: z.string().max(60).default(""),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<string> => {
+    return rpc<string>("omni_createpayload_grant", [
+      data.propertyId,
+      data.amount,
+      data.grantData,
+    ]);
+  });
+
+export const payloadRevoke = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        propertyId: z.number().int().positive(),
+        amount: amountSchema,
+        memo: z.string().max(60).default(""),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<string> => {
+    return rpc<string>("omni_createpayload_revoke", [
+      data.propertyId,
+      data.amount,
+      data.memo,
+    ]);
+  });
+
+export const payloadSimpleSend = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        propertyId: z.number().int().positive(),
+        amount: amountSchema,
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<string> => {
+    return rpc<string>("omni_createpayload_simplesend", [data.propertyId, data.amount]);
+  });
+
+// ----- Esplora proxy (also avoids browser CORS surprises) -----
+
+export const getUtxos = createServerFn({ method: "GET" })
+  .inputValidator((d: { address: string }) =>
+    z.object({ address: z.string().min(26).max(64) }).parse(d),
+  )
+  .handler(async ({ data }): Promise<EsploraUtxo[]> => {
+    return esplora<EsploraUtxo[]>(`/address/${data.address}/utxo`);
+  });
+
+export const getRawTx = createServerFn({ method: "GET" })
+  .inputValidator((d: { txid: string }) =>
+    z.object({ txid: z.string().regex(/^[0-9a-f]{64}$/i) }).parse(d),
+  )
+  .handler(async ({ data }): Promise<string> => {
+    const res = await fetch(`${ESPLORA}/tx/${data.txid}/hex`);
+    if (!res.ok) throw new Error(`Esplora /tx/${data.txid}/hex HTTP ${res.status}`);
+    return await res.text();
+  });
+
+export const getFeeRate = createServerFn({ method: "GET" }).handler(async (): Promise<number> => {
+  try {
+    const fees = await esplora<{ halfHourFee?: number; hourFee?: number }>(
+      "/v1/fees/recommended",
+    );
+    return fees.halfHourFee ?? fees.hourFee ?? 5;
+  } catch {
+    return 5;
+  }
+});
+
+export const broadcastTx = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({ rawHex: z.string().regex(/^[0-9a-f]+$/i).min(20) }).parse(d),
+  )
+  .handler(async ({ data }): Promise<string> => {
+    const res = await fetch(`${ESPLORA}/tx`, {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: data.rawHex,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`Broadcast failed: ${text.slice(0, 200)}`);
+    return text.trim(); // txid
+  });
+
+export const decodeTx = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({ rawHex: z.string().regex(/^[0-9a-f]+$/i) }).parse(d),
+  )
+  .handler(async ({ data }): Promise<unknown> => {
+    return rpc<unknown>("omni_decodetransaction", [data.rawHex]);
+  });
