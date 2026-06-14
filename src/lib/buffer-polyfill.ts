@@ -1,5 +1,7 @@
 // Must be imported BEFORE bitcoinjs-lib or any dep that touches Buffer at module scope.
-import { Buffer as BrowserBuffer } from "../../node_modules/buffer/index.js";
+import browserBufferModule from "../../node_modules/buffer/index.js";
+
+const BrowserBuffer = (browserBufferModule as typeof import("buffer")).Buffer;
 
 export const Buffer = BrowserBuffer as unknown as BufferConstructor;
 
