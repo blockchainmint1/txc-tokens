@@ -5,11 +5,7 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const browserBufferPath = require.resolve("buffer/");
+import { nodePolyfills } from "vite-plugin-node-polyfills";
 
 export default defineConfig({
   tanstackStart: {
@@ -18,15 +14,20 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    // Point bitcoinjs-lib's `require("buffer")` at the real browser Buffer package.
-    // A local shim alias compiles to an empty module in the production chunk, causing
-    // bitcoinjs-lib/src/types.js to crash at `Buffer.alloc(...)`.
-    plugins: [],
-    resolve: {
-      alias: {
-        buffer: browserBufferPath,
-        "buffer/": browserBufferPath,
-      },
-    },
+    // bitcoinjs-lib is CommonJS and calls `require("buffer").Buffer.alloc(...)`
+    // at module initialization. Vite's default browser shim can resolve that
+    // require to an object with no `Buffer`, so install the actual browser Buffer
+    // polyfill at both dependency-scan and production-bundle time.
+    plugins: [
+      nodePolyfills({
+        include: ["buffer"],
+        globals: {
+          Buffer: true,
+          global: true,
+          process: false,
+        },
+        protocolImports: true,
+      }),
+    ],
   },
 });
