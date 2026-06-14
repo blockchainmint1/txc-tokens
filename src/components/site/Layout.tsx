@@ -32,7 +32,8 @@ export function Layout({ children }: { children: ReactNode }) {
           <nav className="flex items-center gap-5">
             <NavLink to="/">Tokens</NavLink>
             <NavLink to="/create">Create</NavLink>
-            <NavLink to="/send">Send</NavLink>
+            <NavLink to="/mint">Mint</NavLink>
+            <NavLink to="/burn">Burn</NavLink>
             <ThemeToggle />
           </nav>
         </div>

@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as SendRouteImport } from './routes/send'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as MintRouteImport } from './routes/mint'
 import { Route as CreateRouteImport } from './routes/create'
+import { Route as BurnRouteImport } from './routes/burn'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TokenIdRouteImport } from './routes/token.$id'
 import { Route as AddressAddrRouteImport } from './routes/address.$addr'
@@ -34,9 +36,19 @@ const PrivacyRoute = PrivacyRouteImport.update({
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MintRoute = MintRouteImport.update({
+  id: '/mint',
+  path: '/mint',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CreateRoute = CreateRouteImport.update({
   id: '/create',
   path: '/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BurnRoute = BurnRouteImport.update({
+  id: '/burn',
+  path: '/burn',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -67,7 +79,9 @@ const TokenIdBurnRoute = TokenIdBurnRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/burn': typeof BurnRoute
   '/create': typeof CreateRoute
+  '/mint': typeof MintRoute
   '/privacy': typeof PrivacyRoute
   '/send': typeof SendRoute
   '/terms': typeof TermsRoute
@@ -78,7 +92,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/burn': typeof BurnRoute
   '/create': typeof CreateRoute
+  '/mint': typeof MintRoute
   '/privacy': typeof PrivacyRoute
   '/send': typeof SendRoute
   '/terms': typeof TermsRoute
@@ -90,7 +106,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/burn': typeof BurnRoute
   '/create': typeof CreateRoute
+  '/mint': typeof MintRoute
   '/privacy': typeof PrivacyRoute
   '/send': typeof SendRoute
   '/terms': typeof TermsRoute
@@ -103,7 +121,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/burn'
     | '/create'
+    | '/mint'
     | '/privacy'
     | '/send'
     | '/terms'
@@ -114,7 +134,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/burn'
     | '/create'
+    | '/mint'
     | '/privacy'
     | '/send'
     | '/terms'
@@ -125,7 +147,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/burn'
     | '/create'
+    | '/mint'
     | '/privacy'
     | '/send'
     | '/terms'
@@ -137,7 +161,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BurnRoute: typeof BurnRoute
   CreateRoute: typeof CreateRoute
+  MintRoute: typeof MintRoute
   PrivacyRoute: typeof PrivacyRoute
   SendRoute: typeof SendRoute
   TermsRoute: typeof TermsRoute
@@ -168,11 +194,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mint': {
+      id: '/mint'
+      path: '/mint'
+      fullPath: '/mint'
+      preLoaderRoute: typeof MintRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/create': {
       id: '/create'
       path: '/create'
       fullPath: '/create'
       preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/burn': {
+      id: '/burn'
+      path: '/burn'
+      fullPath: '/burn'
+      preLoaderRoute: typeof BurnRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -228,7 +268,9 @@ const TokenIdRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BurnRoute: BurnRoute,
   CreateRoute: CreateRoute,
+  MintRoute: MintRoute,
   PrivacyRoute: PrivacyRoute,
   SendRoute: SendRoute,
   TermsRoute: TermsRoute,
