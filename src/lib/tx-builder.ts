@@ -6,9 +6,6 @@
 //   2. P2PKH dust to recipient           10,000 sat
 //   3. P2PKH change back to issuer       remainder
 import { Buffer } from "./buffer-polyfill";
-import * as bitcoin from "bitcoinjs-lib";
-import { ECPairFactory } from "ecpair";
-import * as secp from "@bitcoinerlab/secp256k1";
 // NOTE: bitcoinjs-message is intentionally NOT imported at module scope —
 // it throws during init in the browser bundle and breaks unrelated React
 // components (Radix Select/Switch handlers stop attaching). Lazy-load it
@@ -19,16 +16,33 @@ import type { EsploraUtxo } from "./omni.functions";
 import { isLikelyTxcAddress } from "./address";
 export { isLikelyTxcAddress } from "./address";
 
-const ECPair = ECPairFactory(secp);
 // Some Buffer-based libs blow up under strict ESM without a global. Safe no-op
 // in environments where Buffer is already global.
 if (typeof globalThis !== "undefined" && !(globalThis as { Buffer?: unknown }).Buffer) {
   (globalThis as { Buffer: typeof Buffer }).Buffer = Buffer;
 }
 
+type BitcoinModule = typeof import("bitcoinjs-lib");
+type ECPairApi = import("ecpair").ECPairAPI;
+
+let txDepsPromise: Promise<{ bitcoin: BitcoinModule; ECPair: ECPairApi }> | undefined;
+
+async function loadTxDeps() {
+  txDepsPromise ??= Promise.all([
+    import("bitcoinjs-lib"),
+    import("ecpair"),
+    import("@bitcoinerlab/secp256k1"),
+  ]).then(([bitcoin, { ECPairFactory }, secp]) => ({
+    bitcoin,
+    ECPair: ECPairFactory(secp),
+  }));
+  return txDepsPromise;
+}
+
 export type BuiltTx = { rawHex: string; txid: string; feeSats: number };
 
-export function deriveAddressFromWif(wif: string): string {
+export async function deriveAddressFromWif(wif: string): Promise<string> {
+  const { bitcoin, ECPair } = await loadTxDeps();
   const keyPair = ECPair.fromWIF(wif, TXC);
   const { address } = bitcoin.payments.p2pkh({
     pubkey: Buffer.from(keyPair.publicKey),
@@ -43,6 +57,7 @@ export function deriveAddressFromWif(wif: string): string {
  * Returns a base64 signature compatible with bitcoinjs-message.verify on the server.
  */
 export async function signMessageWithWif(wif: string, message: string): Promise<string> {
+  const { ECPair } = await loadTxDeps();
   const bitcoinMessage = await import("bitcoinjs-message");
   const keyPair = ECPair.fromWIF(wif, TXC);
   if (!keyPair.privateKey) throw new Error("WIF has no private key");
@@ -70,14 +85,15 @@ export type BuildArgs = {
  * Build, sign, and serialize an Omni Class-C tx. Returns raw hex ready for
  * broadcast.
  */
-export function buildOmniTx({
+export async function buildOmniTx({
   wif,
   payloadHex,
   utxos,
   rawTxByTxid,
   recipientAddress,
   feeRateSatPerVb,
-}: BuildArgs): BuiltTx {
+}: BuildArgs): Promise<BuiltTx> {
+  const { bitcoin, ECPair } = await loadTxDeps();
   if (utxos.length === 0) throw new Error("Issuer address has no spendable UTXOs");
 
   const keyPair = ECPair.fromWIF(wif, TXC);
