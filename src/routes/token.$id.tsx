@@ -1,0 +1,227 @@
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Flame, Coins, ArrowLeftRight, Loader2 } from "lucide-react";
+
+import { Layout } from "@/components/site/Layout";
+import { Hash, Tag } from "@/components/site/Mono";
+import { getBalance, getToken } from "@/lib/omni.functions";
+import { isLikelyTxcAddress } from "@/lib/tx-builder";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export const Route = createFileRoute("/token/$id")({
+  loader: async ({ params, context }) => {
+    const id = Number(params.id);
+    if (!Number.isInteger(id) || id <= 0) throw notFound();
+    return context.queryClient.ensureQueryData({
+      queryKey: ["token", id],
+      queryFn: () => getToken({ data: { id } }),
+    });
+  },
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: `${loaderData?.name ?? "Token"} · #${loaderData?.propertyid} · Omni` },
+      {
+        name: "description",
+        content: loaderData
+          ? `${loaderData.name} — ${loaderData.totaltokens} total supply, issued on TEXITcoin Omni Layer.`
+          : "Omni Layer token on TEXITcoin.",
+      },
+      { property: "og:title", content: `${loaderData?.name ?? "Token"} · Omni TEXITcoin` },
+    ],
+  }),
+  errorComponent: ({ error }) => (
+    <Layout>
+      <div className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+        {error.message}
+      </div>
+    </Layout>
+  ),
+  notFoundComponent: () => (
+    <Layout>
+      <div className="text-center py-12 text-muted-foreground">Token not found.</div>
+    </Layout>
+  ),
+  component: TokenDetailPage,
+});
+
+function TokenDetailPage() {
+  const token = Route.useLoaderData();
+
+  return (
+    <Layout>
+      <div className="mb-2 text-xs">
+        <Link to="/" className="text-muted-foreground hover:text-primary">
+          ← tokens
+        </Link>
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+          <div className="flex items-center gap-3 mb-1">
+            <h1 className="text-2xl font-bold tracking-tight">
+              <span className="text-primary">#{token.propertyid}</span>{" "}
+              <span>{token.name}</span>
+            </h1>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {token.managedissuance ? <Tag tone="primary">managed</Tag> : <Tag>fixed</Tag>}
+            <Tag>{token.divisible ? "divisible" : "indivisible"}</Tag>
+            {token.freezingenabled && <Tag tone="warning">freezable</Tag>}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {token.managedissuance && (
+            <>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/token/$id/mint" params={{ id: String(token.propertyid) }}>
+                  <Coins className="h-4 w-4 mr-1" /> Mint
+                </Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/token/$id/burn" params={{ id: String(token.propertyid) }}>
+                  <Flame className="h-4 w-4 mr-1" /> Burn
+                </Link>
+              </Button>
+            </>
+          )}
+          <Button asChild size="sm" variant="outline">
+            <Link to="/send" search={{ id: token.propertyid }}>
+              <ArrowLeftRight className="h-4 w-4 mr-1" /> Send
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-3 mb-6">
+        <Field label="Property ID">
+          <span className="font-mono">#{token.propertyid}</span>
+        </Field>
+        <Field label="Total supply">
+          <span className="font-mono">{token.totaltokens}</span>
+        </Field>
+        <Field label="Issuer">
+          <Hash value={token.issuer} />
+        </Field>
+        <Field label="Creation tx">
+          <Hash value={token.creationtxid} />
+        </Field>
+        <Field label="Category">
+          <span>
+            {token.category || "—"}
+            {token.subcategory && (
+              <span className="text-muted-foreground"> / {token.subcategory}</span>
+            )}
+          </span>
+        </Field>
+        <Field label="URL">
+          {token.url ? (
+            <a
+              href={token.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary hover:underline break-all"
+            >
+              {token.url}
+            </a>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          )}
+        </Field>
+        {token.data && (
+          <Field label="Data" className="sm:col-span-2">
+            <span className="break-all">{token.data}</span>
+          </Field>
+        )}
+      </div>
+
+      <BalanceLookup propertyId={token.propertyid} />
+    </Layout>
+  );
+}
+
+function Field({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`rounded-md border border-border bg-card/40 px-3 py-2.5 ${className}`}
+    >
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+        {label}
+      </div>
+      <div className="text-sm">{children}</div>
+    </div>
+  );
+}
+
+function BalanceLookup({ propertyId }: { propertyId: number }) {
+  const [addr, setAddr] = useState("");
+  const [submittedAddr, setSubmittedAddr] = useState<string | null>(null);
+  const valid = isLikelyTxcAddress(addr.trim());
+
+  const { data, isFetching, error } = useQuery({
+    enabled: !!submittedAddr,
+    queryKey: ["balance", propertyId, submittedAddr],
+    queryFn: () =>
+      getBalance({ data: { address: submittedAddr!, id: propertyId } }),
+    staleTime: 10_000,
+  });
+
+  return (
+    <div className="rounded-md border border-border bg-card/40 p-4">
+      <h2 className="text-sm font-semibold mb-2">
+        <span className="text-muted-foreground">balance</span>
+        <span className="text-primary">/</span>
+        <span>lookup</span>
+      </h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid) setSubmittedAddr(addr.trim());
+        }}
+        className="flex gap-2"
+      >
+        <Input
+          value={addr}
+          onChange={(e) => setAddr(e.target.value)}
+          placeholder="T… address"
+          className="font-mono"
+        />
+        <Button type="submit" disabled={!valid || isFetching}>
+          {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : "check"}
+        </Button>
+      </form>
+      {error && (
+        <div className="mt-3 text-xs text-destructive">{(error as Error).message}</div>
+      )}
+      {data && submittedAddr && (
+        <div className="mt-3 text-sm">
+          <Hash value={submittedAddr} /> holds{" "}
+          <span className="font-mono text-primary text-base">{data.balance}</span>
+          {Number(data.reserved) > 0 && (
+            <span className="text-muted-foreground text-xs ml-2">
+              ({data.reserved} reserved)
+            </span>
+          )}
+          <div className="text-xs text-muted-foreground mt-1">
+            <Link
+              to="/address/$addr"
+              params={{ addr: submittedAddr }}
+              className="hover:text-primary"
+            >
+              view all balances for this address →
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

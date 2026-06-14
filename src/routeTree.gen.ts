@@ -9,38 +9,132 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SendRouteImport } from './routes/send'
+import { Route as CreateRouteImport } from './routes/create'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as TokenIdRouteImport } from './routes/token.$id'
+import { Route as AddressAddrRouteImport } from './routes/address.$addr'
+import { Route as TokenIdMintRouteImport } from './routes/token.$id.mint'
+import { Route as TokenIdBurnRouteImport } from './routes/token.$id.burn'
 
+const SendRoute = SendRouteImport.update({
+  id: '/send',
+  path: '/send',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreateRoute = CreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TokenIdRoute = TokenIdRouteImport.update({
+  id: '/token/$id',
+  path: '/token/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AddressAddrRoute = AddressAddrRouteImport.update({
+  id: '/address/$addr',
+  path: '/address/$addr',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TokenIdMintRoute = TokenIdMintRouteImport.update({
+  id: '/mint',
+  path: '/mint',
+  getParentRoute: () => TokenIdRoute,
+} as any)
+const TokenIdBurnRoute = TokenIdBurnRouteImport.update({
+  id: '/burn',
+  path: '/burn',
+  getParentRoute: () => TokenIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/create': typeof CreateRoute
+  '/send': typeof SendRoute
+  '/address/$addr': typeof AddressAddrRoute
+  '/token/$id': typeof TokenIdRouteWithChildren
+  '/token/$id/burn': typeof TokenIdBurnRoute
+  '/token/$id/mint': typeof TokenIdMintRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/create': typeof CreateRoute
+  '/send': typeof SendRoute
+  '/address/$addr': typeof AddressAddrRoute
+  '/token/$id': typeof TokenIdRouteWithChildren
+  '/token/$id/burn': typeof TokenIdBurnRoute
+  '/token/$id/mint': typeof TokenIdMintRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/create': typeof CreateRoute
+  '/send': typeof SendRoute
+  '/address/$addr': typeof AddressAddrRoute
+  '/token/$id': typeof TokenIdRouteWithChildren
+  '/token/$id/burn': typeof TokenIdBurnRoute
+  '/token/$id/mint': typeof TokenIdMintRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/create'
+    | '/send'
+    | '/address/$addr'
+    | '/token/$id'
+    | '/token/$id/burn'
+    | '/token/$id/mint'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/create'
+    | '/send'
+    | '/address/$addr'
+    | '/token/$id'
+    | '/token/$id/burn'
+    | '/token/$id/mint'
+  id:
+    | '__root__'
+    | '/'
+    | '/create'
+    | '/send'
+    | '/address/$addr'
+    | '/token/$id'
+    | '/token/$id/burn'
+    | '/token/$id/mint'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CreateRoute: typeof CreateRoute
+  SendRoute: typeof SendRoute
+  AddressAddrRoute: typeof AddressAddrRoute
+  TokenIdRoute: typeof TokenIdRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/send': {
+      id: '/send'
+      path: '/send'
+      fullPath: '/send'
+      preLoaderRoute: typeof SendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/create': {
+      id: '/create'
+      path: '/create'
+      fullPath: '/create'
+      preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -48,22 +142,57 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/token/$id': {
+      id: '/token/$id'
+      path: '/token/$id'
+      fullPath: '/token/$id'
+      preLoaderRoute: typeof TokenIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/address/$addr': {
+      id: '/address/$addr'
+      path: '/address/$addr'
+      fullPath: '/address/$addr'
+      preLoaderRoute: typeof AddressAddrRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/token/$id/mint': {
+      id: '/token/$id/mint'
+      path: '/mint'
+      fullPath: '/token/$id/mint'
+      preLoaderRoute: typeof TokenIdMintRouteImport
+      parentRoute: typeof TokenIdRoute
+    }
+    '/token/$id/burn': {
+      id: '/token/$id/burn'
+      path: '/burn'
+      fullPath: '/token/$id/burn'
+      preLoaderRoute: typeof TokenIdBurnRouteImport
+      parentRoute: typeof TokenIdRoute
+    }
   }
 }
 
+interface TokenIdRouteChildren {
+  TokenIdBurnRoute: typeof TokenIdBurnRoute
+  TokenIdMintRoute: typeof TokenIdMintRoute
+}
+
+const TokenIdRouteChildren: TokenIdRouteChildren = {
+  TokenIdBurnRoute: TokenIdBurnRoute,
+  TokenIdMintRoute: TokenIdMintRoute,
+}
+
+const TokenIdRouteWithChildren =
+  TokenIdRoute._addFileChildren(TokenIdRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CreateRoute: CreateRoute,
+  SendRoute: SendRoute,
+  AddressAddrRoute: AddressAddrRoute,
+  TokenIdRoute: TokenIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
