@@ -6,3 +6,17 @@ export const Buffer = BrowserBuffer as unknown as BufferConstructor;
 const g = globalThis as { Buffer?: typeof Buffer; global?: unknown };
 if (!g.Buffer) g.Buffer = Buffer;
 if (!g.global) g.global = globalThis;
+
+// Logging so we can diagnose missing-method issues in production.
+if (typeof window !== "undefined") {
+  // eslint-disable-next-line no-console
+  console.log("[buffer-polyfill] loaded", {
+    hasBuffer: typeof Buffer,
+    hasAlloc: typeof (Buffer as unknown as { alloc?: unknown })?.alloc,
+    hasFrom: typeof (Buffer as unknown as { from?: unknown })?.from,
+    globalBuffer: typeof (globalThis as { Buffer?: unknown }).Buffer,
+    globalBufferAlloc:
+      typeof (globalThis as { Buffer?: { alloc?: unknown } }).Buffer?.alloc,
+    bufferKeys: Object.keys(BrowserBuffer as object).slice(0, 20),
+  });
+}

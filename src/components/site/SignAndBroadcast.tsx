@@ -142,6 +142,8 @@ export function SignAndBroadcast({
       setStatus({ kind: "success", txid });
       onBroadcast?.(txid);
     } catch (err) {
+      console.error("[SignAndBroadcast] submit failed", err);
+      if (err instanceof Error && err.stack) console.error(err.stack);
       const message = err instanceof Error ? err.message : String(err);
       setStatus({ kind: "error", message });
     }

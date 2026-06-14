@@ -28,24 +28,61 @@ type ECPairApi = import("ecpair").ECPairAPI;
 let txDepsPromise: Promise<{ bitcoin: BitcoinModule; ECPair: ECPairApi }> | undefined;
 
 async function loadTxDeps() {
-  txDepsPromise ??= Promise.all([
-    import("bitcoinjs-lib"),
-    import("ecpair"),
-    import("@bitcoinerlab/secp256k1"),
-  ]).then(([bitcoin, { ECPairFactory }, secp]) => ({
-    bitcoin,
-    ECPair: ECPairFactory(secp),
-  }));
+  txDepsPromise ??= (async () => {
+    console.log("[tx-builder] loadTxDeps start", {
+      bufferAlloc: typeof (Buffer as unknown as { alloc?: unknown })?.alloc,
+      globalBufferAlloc:
+        typeof (globalThis as { Buffer?: { alloc?: unknown } }).Buffer?.alloc,
+    });
+    try {
+      const [bitcoin, ecpair, secp] = await Promise.all([
+        import("bitcoinjs-lib").then((m) => {
+          console.log("[tx-builder] bitcoinjs-lib loaded", Object.keys(m).slice(0, 10));
+          return m;
+        }),
+        import("ecpair").then((m) => {
+          console.log("[tx-builder] ecpair loaded", Object.keys(m));
+          return m;
+        }),
+        import("@bitcoinerlab/secp256k1").then((m) => {
+          console.log("[tx-builder] secp256k1 loaded", Object.keys(m).slice(0, 5));
+          return m;
+        }),
+      ]);
+      const { ECPairFactory } = ecpair;
+      console.log("[tx-builder] building ECPair factory");
+      const ECPair = ECPairFactory(secp);
+      console.log("[tx-builder] loadTxDeps done");
+      return { bitcoin, ECPair };
+    } catch (e) {
+      console.error("[tx-builder] loadTxDeps FAILED", e);
+      throw e;
+    }
+  })();
   return txDepsPromise;
 }
 
 export type BuiltTx = { rawHex: string; txid: string; feeSats: number };
 
 export async function deriveAddressFromWif(wif: string): Promise<string> {
+  console.log("[tx-builder] deriveAddressFromWif start, wif length:", wif.length);
   const { bitcoin, ECPair } = await loadTxDeps();
+  console.log("[tx-builder] calling ECPair.fromWIF");
   const keyPair = ECPair.fromWIF(wif, TXC);
+  console.log("[tx-builder] keyPair", {
+    pubkeyType: typeof keyPair.publicKey,
+    pubkeyLen: keyPair.publicKey?.length,
+    isUint8: keyPair.publicKey instanceof Uint8Array,
+  });
+  const pubkeyBuf = Buffer.from(keyPair.publicKey);
+  console.log("[tx-builder] pubkey buffer", {
+    isBuffer: typeof (Buffer as unknown as { isBuffer?: (x: unknown) => boolean }).isBuffer === "function"
+      ? (Buffer as unknown as { isBuffer: (x: unknown) => boolean }).isBuffer(pubkeyBuf)
+      : "n/a",
+    len: pubkeyBuf?.length,
+  });
   const { address } = bitcoin.payments.p2pkh({
-    pubkey: Buffer.from(keyPair.publicKey),
+    pubkey: pubkeyBuf,
     network: TXC,
   });
   if (!address) throw new Error("Failed to derive address from WIF");
