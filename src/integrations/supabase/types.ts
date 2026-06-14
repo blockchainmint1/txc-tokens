@@ -14,6 +14,60 @@ export type Database = {
   }
   public: {
     Tables: {
+      token_cache: {
+        Row: {
+          cached_at: string
+          category: string
+          creationtxid: string
+          data: string
+          divisible: boolean
+          fixedissuance: boolean
+          freezingenabled: boolean | null
+          issuer: string
+          managedissuance: boolean
+          name: string
+          property_id: number
+          refreshed_at: string
+          subcategory: string
+          totaltokens: string
+          url: string
+        }
+        Insert: {
+          cached_at?: string
+          category?: string
+          creationtxid: string
+          data?: string
+          divisible: boolean
+          fixedissuance: boolean
+          freezingenabled?: boolean | null
+          issuer: string
+          managedissuance: boolean
+          name: string
+          property_id: number
+          refreshed_at?: string
+          subcategory?: string
+          totaltokens?: string
+          url?: string
+        }
+        Update: {
+          cached_at?: string
+          category?: string
+          creationtxid?: string
+          data?: string
+          divisible?: boolean
+          fixedissuance?: boolean
+          freezingenabled?: boolean | null
+          issuer?: string
+          managedissuance?: boolean
+          name?: string
+          property_id?: number
+          refreshed_at?: string
+          subcategory?: string
+          totaltokens?: string
+          url?: string
+        }
+        Relationships: []
+      }
       token_icons: {
         Row: {
           created_at: string
