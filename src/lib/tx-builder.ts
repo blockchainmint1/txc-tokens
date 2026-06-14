@@ -41,6 +41,7 @@ export function isLikelyTxcAddress(addr: string): boolean {
     return decoded.length === 21 && (decoded[0] === 0x42 || decoded[0] === 0x32);
   } catch {
     return false;
+  }
 }
 
 /**
@@ -57,7 +58,6 @@ export function signMessageWithWif(wif: string, message: string): string {
     TXC.messagePrefix,
   );
   return sig.toString("base64");
-}
 }
 
 export type BuildArgs = {
