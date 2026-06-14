@@ -57,34 +57,6 @@ export function SignAndBroadcast({
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const trimmed = wif.trim();
-    if (!trimmed) {
-      setDerivedAddress(null);
-      return;
-    }
-    try {
-      assertTxcWif(trimmed);
-    } catch {
-      setDerivedAddress(null);
-      return;
-    }
-    import("@/lib/tx-builder")
-      .then(({ deriveAddressFromWif }) => {
-        return deriveAddressFromWif(trimmed);
-      })
-      .then((address) => {
-        if (!cancelled) setDerivedAddress(address);
-      })
-      .catch(() => {
-        if (!cancelled) setDerivedAddress(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [wif]);
-
   const addressMismatch =
     requireAddress && derivedAddress && derivedAddress !== requireAddress;
 
@@ -123,6 +95,10 @@ export function SignAndBroadcast({
     try {
       const { buildOmniTx, deriveAddressFromWif } = await import("@/lib/tx-builder");
       const issuer = await deriveAddressFromWif(wifVal);
+      setDerivedAddress(issuer);
+      if (requireAddress && issuer !== requireAddress) {
+        throw new Error(`This WIF belongs to ${issuer}, not the token issuer (${requireAddress}).`);
+      }
       const [payloadHex, utxos, feeRate] = await Promise.all([
         buildPayload(),
         getUtxos({ data: { address: issuer } }),
