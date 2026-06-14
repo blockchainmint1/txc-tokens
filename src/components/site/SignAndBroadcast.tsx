@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, KeyRound, CheckCircle2 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -10,11 +10,7 @@ import {
   getRawTx,
   getUtxos,
 } from "@/lib/omni.functions";
-import {
-  buildOmniTx,
-  deriveAddressFromWif,
-  isLikelyTxcAddress,
-} from "@/lib/tx-builder";
+import { isLikelyTxcAddress } from "@/lib/address";
 import { Hash } from "./Mono";
 
 type Status =
@@ -47,6 +43,7 @@ export function SignAndBroadcast({
   disabled,
 }: SignAndBroadcastProps) {
   const [wif, setWif] = useState("");
+  const [derivedAddress, setDerivedAddress] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const wifRef = useRef(wif);
   wifRef.current = wif;
@@ -59,14 +56,23 @@ export function SignAndBroadcast({
     };
   }, []);
 
-  const derivedAddress = useMemo(() => {
+  useEffect(() => {
+    let cancelled = false;
     const trimmed = wif.trim();
-    if (!trimmed) return null;
-    try {
-      return deriveAddressFromWif(trimmed);
-    } catch {
-      return null;
+    if (!trimmed) {
+      setDerivedAddress(null);
+      return;
     }
+    import("@/lib/tx-builder")
+      .then(({ deriveAddressFromWif }) => {
+        if (!cancelled) setDerivedAddress(deriveAddressFromWif(trimmed));
+      })
+      .catch(() => {
+        if (!cancelled) setDerivedAddress(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [wif]);
 
   const addressMismatch =
@@ -96,6 +102,7 @@ export function SignAndBroadcast({
 
     setStatus({ kind: "signing" });
     try {
+      const { buildOmniTx, deriveAddressFromWif } = await import("@/lib/tx-builder");
       const issuer = deriveAddressFromWif(wifVal);
       const [payloadHex, utxos, feeRate] = await Promise.all([
         buildPayload(),
