@@ -11,6 +11,23 @@ const browserBufferShim = fileURLToPath(
   new URL("./node_modules/vite-plugin-node-polyfills/shims/buffer/dist/index.js", import.meta.url),
 );
 
+function safeBufferBrowserPlugin() {
+  return {
+    name: "safe-buffer-browser-shim",
+    enforce: "pre" as const,
+    transform(code: string, id: string) {
+      if (!id.endsWith("/node_modules/safe-buffer/index.js")) return null;
+      return {
+        code: code.replace(
+          /var buffer = require\(['"]buffer['"]\)/,
+          "var buffer = { Buffer: globalThis.Buffer, SlowBuffer: globalThis.Buffer }",
+        ),
+        map: null,
+      };
+    },
+  };
+}
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
@@ -27,5 +44,6 @@ export default defineConfig({
         { find: /^node:buffer$/, replacement: browserBufferShim },
       ],
     },
+    plugins: [safeBufferBrowserPlugin()],
   },
 });
