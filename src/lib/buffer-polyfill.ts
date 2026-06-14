@@ -13,7 +13,7 @@ const hasUsableGlobalBuffer =
   typeof globalBuffer?.concat === "function" &&
   typeof globalBuffer?.isBuffer === "function";
 
-if (!hasUsableGlobalBuffer) g.Buffer = Buffer;
+if (typeof window !== "undefined" || !hasUsableGlobalBuffer) g.Buffer = Buffer;
 if (!g.global) g.global = globalThis;
 
 // Logging so we can diagnose missing-method issues in production.
