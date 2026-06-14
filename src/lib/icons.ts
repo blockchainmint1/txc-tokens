@@ -52,11 +52,11 @@ export function resolveIconUri(uri: string | null | undefined): string | null {
   const trimmed = uri.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith("ipfs://")) {
-    return IPFS_GATEWAY + trimmed.slice("ipfs://".length).replace(/^ipfs\//, "");
+    return ipfsGateway + trimmed.slice("ipfs://".length).replace(/^ipfs\//, "");
   }
   if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) return trimmed;
   // Bare CID
-  if (/^(Qm[a-zA-Z0-9]{44}|b[a-z2-7]{58,})(\/.+)?$/.test(trimmed)) return IPFS_GATEWAY + trimmed;
+  if (/^(Qm[a-zA-Z0-9]{44}|b[a-z2-7]{58,})(\/.+)?$/.test(trimmed)) return ipfsGateway + trimmed;
   return null;
 }
 
