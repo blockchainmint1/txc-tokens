@@ -23,7 +23,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
           <Link to="/" className="flex items-center gap-2 group">
             <span className="text-primary font-bold tracking-tight">
-              <span className="opacity-60">$</span> omni
+              <span className="opacity-60">$</span>&nbsp;TXC omni
             </span>
             <span className="text-muted-foreground text-xs hidden sm:inline">
               · texitcoin token explorer
