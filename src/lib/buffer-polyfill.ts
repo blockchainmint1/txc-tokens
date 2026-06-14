@@ -9,6 +9,10 @@ if (!g.global) g.global = globalThis;
 
 // Logging so we can diagnose missing-method issues in production.
 if (typeof window !== "undefined") {
+  const browserBufferKeys =
+    BrowserBuffer && typeof BrowserBuffer === "object"
+      ? Object.keys(BrowserBuffer as object).slice(0, 20)
+      : [];
   // eslint-disable-next-line no-console
   console.log("[buffer-polyfill] loaded", {
     hasBuffer: typeof Buffer,
@@ -17,6 +21,6 @@ if (typeof window !== "undefined") {
     globalBuffer: typeof (globalThis as { Buffer?: unknown }).Buffer,
     globalBufferAlloc:
       typeof (globalThis as { Buffer?: { alloc?: unknown } }).Buffer?.alloc,
-    bufferKeys: Object.keys(BrowserBuffer as object).slice(0, 20),
+    bufferKeys: browserBufferKeys,
   });
 }
