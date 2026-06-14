@@ -16,7 +16,6 @@ import type { EsploraUtxo } from "./omni.functions";
 import { isLikelyTxcAddress } from "./address";
 export { isLikelyTxcAddress } from "./address";
 
-const ECPair = ECPairFactory(secp);
 // Some Buffer-based libs blow up under strict ESM without a global. Safe no-op
 // in environments where Buffer is already global.
 if (typeof globalThis !== "undefined" && !(globalThis as { Buffer?: unknown }).Buffer) {

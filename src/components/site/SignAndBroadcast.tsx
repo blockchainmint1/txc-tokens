@@ -65,7 +65,10 @@ export function SignAndBroadcast({
     }
     import("@/lib/tx-builder")
       .then(({ deriveAddressFromWif }) => {
-        if (!cancelled) setDerivedAddress(deriveAddressFromWif(trimmed));
+        return deriveAddressFromWif(trimmed);
+      })
+      .then((address) => {
+        if (!cancelled) setDerivedAddress(address);
       })
       .catch(() => {
         if (!cancelled) setDerivedAddress(null);
@@ -103,7 +106,7 @@ export function SignAndBroadcast({
     setStatus({ kind: "signing" });
     try {
       const { buildOmniTx, deriveAddressFromWif } = await import("@/lib/tx-builder");
-      const issuer = deriveAddressFromWif(wifVal);
+      const issuer = await deriveAddressFromWif(wifVal);
       const [payloadHex, utxos, feeRate] = await Promise.all([
         buildPayload(),
         getUtxos({ data: { address: issuer } }),
@@ -121,7 +124,7 @@ export function SignAndBroadcast({
       );
       const rawTxByTxid = Object.fromEntries(rawList);
 
-      const built = buildOmniTx({
+      const built = await buildOmniTx({
         wif: wifVal,
         payloadHex,
         utxos,

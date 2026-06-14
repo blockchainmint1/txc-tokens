@@ -51,7 +51,10 @@ export function IconUpdateForm({
     }
     import("@/lib/tx-builder")
       .then(({ deriveAddressFromWif }) => {
-        if (!cancelled) setDerivedAddress(deriveAddressFromWif(t));
+        return deriveAddressFromWif(t);
+      })
+      .then((address) => {
+        if (!cancelled) setDerivedAddress(address);
       })
       .catch(() => {
         if (!cancelled) setDerivedAddress(null);
