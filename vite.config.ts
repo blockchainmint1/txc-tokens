@@ -12,10 +12,23 @@ const browserBufferShim = fileURLToPath(
 );
 
 function safeBufferBrowserPlugin() {
+  const bitcoinjsBufferRequireRE = /const buffer_1 = require\(['"]buffer['"]\);/g;
   return {
     name: "safe-buffer-browser-shim",
     enforce: "pre" as const,
     transform(code: string, id: string) {
+      if (id.includes("/node_modules/bitcoinjs-lib/src/")) {
+        if (!bitcoinjsBufferRequireRE.test(code)) return null;
+        bitcoinjsBufferRequireRE.lastIndex = 0;
+        return {
+          code: code.replace(
+            bitcoinjsBufferRequireRE,
+            "const buffer_1 = { Buffer: globalThis.Buffer };",
+          ),
+          map: null,
+        };
+      }
+
       if (!id.endsWith("/node_modules/safe-buffer/index.js")) return null;
       return {
         code: code.replace(
