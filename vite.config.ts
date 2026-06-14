@@ -17,5 +17,10 @@ export default defineConfig({
     // Avoid vite-plugin-node-polyfills here: its production/Rolldown shim is the
     // source of the missing-export build failure in the server bundle.
     plugins: [],
+    resolve: {
+      alias: {
+        buffer: "buffer/",
+      },
+    },
   },
 });
