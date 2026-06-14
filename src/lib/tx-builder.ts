@@ -14,6 +14,7 @@ import { Buffer } from "./buffer-polyfill";
 import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
 import type { EsploraUtxo } from "./omni.functions";
 import { isLikelyTxcAddress } from "./address";
+import { decodeTxcWif, TXC_WIF_ERROR } from "./wif";
 export { isLikelyTxcAddress } from "./address";
 
 // Some Buffer-based libs blow up under strict ESM without a global. Safe no-op
@@ -29,6 +30,8 @@ let txDepsPromise: Promise<{ bitcoin: BitcoinModule; ECPair: ECPairApi }> | unde
 
 async function loadTxDeps() {
   txDepsPromise ??= (async () => {
+    const moduleKeys = (value: unknown) =>
+      value && typeof value === "object" ? Object.keys(value).slice(0, 10) : [];
     console.log("[tx-builder] loadTxDeps start", {
       bufferAlloc: typeof (Buffer as unknown as { alloc?: unknown })?.alloc,
       globalBufferAlloc:
@@ -37,21 +40,24 @@ async function loadTxDeps() {
     try {
       const [bitcoin, ecpair, secp] = await Promise.all([
         import("bitcoinjs-lib").then((m) => {
-          console.log("[tx-builder] bitcoinjs-lib loaded", Object.keys(m).slice(0, 10));
+          console.log("[tx-builder] bitcoinjs-lib loaded", moduleKeys(m));
           return m;
         }),
         import("ecpair").then((m) => {
-          console.log("[tx-builder] ecpair loaded", Object.keys(m));
+          console.log("[tx-builder] ecpair loaded", moduleKeys(m));
           return m;
         }),
         import("@bitcoinerlab/secp256k1").then((m) => {
-          console.log("[tx-builder] secp256k1 loaded", Object.keys(m).slice(0, 5));
+          console.log("[tx-builder] secp256k1 loaded", moduleKeys(m));
           return m;
         }),
       ]);
       const { ECPairFactory } = ecpair;
       console.log("[tx-builder] building ECPair factory");
-      const ECPair = ECPairFactory(secp);
+      const secpApi = ("default" in secp && secp.default ? secp.default : secp) as Parameters<
+        typeof ECPairFactory
+      >[0];
+      const ECPair = ECPairFactory(secpApi);
       console.log("[tx-builder] loadTxDeps done");
       return { bitcoin, ECPair };
     } catch (e) {
@@ -64,14 +70,21 @@ async function loadTxDeps() {
 
 export type BuiltTx = { rawHex: string; txid: string; feeSats: number };
 
+function keyPairFromTxcWif(ECPair: ECPairApi, wif: string) {
+  try {
+    const decoded = decodeTxcWif(wif);
+    return ECPair.fromPrivateKey(Buffer.from(decoded.privateKey), {
+      compressed: decoded.compressed,
+      network: TXC,
+    });
+  } catch {
+    throw new Error(TXC_WIF_ERROR);
+  }
+}
+
 export async function deriveAddressFromWif(wif: string): Promise<string> {
   const { bitcoin, ECPair } = await loadTxDeps();
-  let keyPair;
-  try {
-    keyPair = ECPair.fromWIF(wif, TXC);
-  } catch (e) {
-    throw new Error("Invalid WIF — check that you pasted the full TEXITcoin private key (starts with 'V', 52 chars).");
-  }
+  const keyPair = keyPairFromTxcWif(ECPair, wif);
   const pubkeyBuf = Buffer.from(keyPair.publicKey);
   const { address } = bitcoin.payments.p2pkh({
     pubkey: pubkeyBuf,
@@ -88,7 +101,7 @@ export async function deriveAddressFromWif(wif: string): Promise<string> {
 export async function signMessageWithWif(wif: string, message: string): Promise<string> {
   const { ECPair } = await loadTxDeps();
   const bitcoinMessage = await import("bitcoinjs-message");
-  const keyPair = ECPair.fromWIF(wif, TXC);
+  const keyPair = keyPairFromTxcWif(ECPair, wif);
   if (!keyPair.privateKey) throw new Error("WIF has no private key");
   const sig = bitcoinMessage.sign(
     message,
@@ -125,7 +138,7 @@ export async function buildOmniTx({
   const { bitcoin, ECPair } = await loadTxDeps();
   if (utxos.length === 0) throw new Error("Issuer address has no spendable UTXOs");
 
-  const keyPair = ECPair.fromWIF(wif, TXC);
+  const keyPair = keyPairFromTxcWif(ECPair, wif);
   const pubkey = Buffer.from(keyPair.publicKey);
   const { address: issuer, output: issuerScript } = bitcoin.payments.p2pkh({
     pubkey,
