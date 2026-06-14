@@ -7,7 +7,7 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { fileURLToPath } from "node:url";
 
-const browserBufferPath = fileURLToPath(new URL("./src/lib/browser-buffer.ts", import.meta.url));
+const browserBufferPath = fileURLToPath(new URL("./node_modules/buffer/index.js", import.meta.url));
 
 export default defineConfig({
   tanstackStart: {
@@ -17,9 +17,9 @@ export default defineConfig({
   },
   vite: {
     // bitcoinjs-lib is CommonJS and calls `require("buffer").Buffer.alloc(...)`
-    // at module initialization. Alias only the bare browser `buffer` import to
-    // an ESM adapter with a real named `Buffer` export; avoid production-time
-    // global injection, which breaks the Rolldown build.
+    // at module initialization. Point that require at the real browser CJS
+    // buffer package so CommonJS interop returns `{ Buffer }`, not an empty ESM
+    // adapter namespace.
     plugins: [],
     resolve: {
       alias: [{ find: /^buffer\/?$/, replacement: browserBufferPath }],
