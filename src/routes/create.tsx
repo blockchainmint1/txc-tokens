@@ -202,7 +202,7 @@ function CreatePage() {
                   subcategory: subcategory.trim(),
                   name: name.trim(),
                   url: url.trim(),
-                  data: data.trim(),
+                  data: encodedData.trim(),
                 },
               })
             }
