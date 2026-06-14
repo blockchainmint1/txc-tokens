@@ -19,7 +19,9 @@ export { isLikelyTxcAddress } from "./address";
 
 // Some Buffer-based libs blow up under strict ESM without a global. Safe no-op
 // in environments where Buffer is already global.
-if (typeof globalThis !== "undefined" && !(globalThis as { Buffer?: unknown }).Buffer) {
+if (typeof globalThis !== "undefined" && typeof window !== "undefined") {
+  (globalThis as { Buffer: typeof Buffer }).Buffer = Buffer;
+} else if (typeof globalThis !== "undefined" && !(globalThis as { Buffer?: unknown }).Buffer) {
   (globalThis as { Buffer: typeof Buffer }).Buffer = Buffer;
 }
 
@@ -30,6 +32,9 @@ let txDepsPromise: Promise<{ bitcoin: BitcoinModule; ECPair: ECPairApi }> | unde
 
 async function loadTxDeps() {
   txDepsPromise ??= (async () => {
+    if (typeof globalThis !== "undefined" && typeof window !== "undefined") {
+      (globalThis as { Buffer: typeof Buffer }).Buffer = Buffer;
+    }
     const moduleKeys = (value: unknown) =>
       value && typeof value === "object" ? Object.keys(value).slice(0, 10) : [];
     console.log("[tx-builder] loadTxDeps start", {
