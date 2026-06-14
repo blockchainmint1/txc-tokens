@@ -1,4 +1,5 @@
 // Must be imported BEFORE bitcoinjs-lib or any dep that touches Buffer at module scope.
+// @ts-expect-error - the package exports this ESM shim but does not publish a matching declaration path.
 import { Buffer as BrowserBuffer } from "vite-plugin-node-polyfills/shims/buffer";
 
 export const Buffer = BrowserBuffer as unknown as BufferConstructor;
