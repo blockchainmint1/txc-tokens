@@ -202,7 +202,6 @@ function propertyToRow(p: OmniProperty) {
     refreshed_at: new Date().toISOString(),
   };
 }
-);
 
 export const getToken = createServerFn({ method: "GET" })
   .inputValidator((d: { id: number }) => z.object({ id: z.number().int().positive() }).parse(d))
