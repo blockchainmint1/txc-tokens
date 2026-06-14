@@ -52,7 +52,7 @@ function TokenListPage() {
   // when new tokens or updated supplies are written to the DB.
   useEffect(() => {
     let cancelled = false;
-    refreshTokenCache({})
+    refreshTokenCache()
       .then((r) => {
         if (!cancelled && (r.added > 0 || r.updated > 0)) refetch();
       })
