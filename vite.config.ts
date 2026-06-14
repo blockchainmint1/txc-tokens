@@ -18,11 +18,16 @@ export default defineConfig({
       // bitcoinjs-lib / ecpair reference the bare `Buffer` global and Node's
       // `process`. This polyfill shims them for the browser bundle so calls
       // like `Buffer.alloc(...)` resolve correctly.
-      nodePolyfills({
-        include: ["buffer", "process"],
-        globals: { Buffer: true, process: true, global: true },
-        protocolImports: false,
-      }),
+      {
+        // Only polyfill in the client build — SSR/Worker runtime has real
+        // node:buffer and the polyfill plugin breaks node:* imports there.
+        ...nodePolyfills({
+          include: ["buffer", "process"],
+          globals: { Buffer: true, process: true, global: true },
+          protocolImports: false,
+        }),
+        applyToEnvironment: (env: { name: string }) => env.name === "client",
+      },
     ],
   },
 });
