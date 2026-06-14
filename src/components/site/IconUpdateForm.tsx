@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { deriveAddressFromWif, signMessageWithWif } from "@/lib/tx-builder";
 import { iconChallenge, isValidIconUri } from "@/lib/icons";
 import { setIcon } from "@/lib/icons.functions";
 import { Hash } from "./Mono";
@@ -31,6 +30,7 @@ export function IconUpdateForm({
 }) {
   const [iconUri, setIconUri] = useState(currentIcon ?? "");
   const [wif, setWif] = useState("");
+  const [derivedAddress, setDerivedAddress] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const wifRef = useRef(wif);
   wifRef.current = wif;
@@ -42,14 +42,23 @@ export function IconUpdateForm({
     };
   }, []);
 
-  const derivedAddress = useMemo(() => {
+  useEffect(() => {
+    let cancelled = false;
     const t = wif.trim();
-    if (!t) return null;
-    try {
-      return deriveAddressFromWif(t);
-    } catch {
-      return null;
+    if (!t) {
+      setDerivedAddress(null);
+      return;
     }
+    import("@/lib/tx-builder")
+      .then(({ deriveAddressFromWif }) => {
+        if (!cancelled) setDerivedAddress(deriveAddressFromWif(t));
+      })
+      .catch(() => {
+        if (!cancelled) setDerivedAddress(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [wif]);
 
   const mismatch = derivedAddress && derivedAddress !== issuerAddress;
@@ -81,6 +90,7 @@ export function IconUpdateForm({
     try {
       const timestamp = Math.floor(Date.now() / 1000);
       const message = iconChallenge(propertyId, u, timestamp);
+      const { signMessageWithWif } = await import("@/lib/tx-builder");
       const signature = await signMessageWithWif(w, message);
 
       setStatus({ kind: "saving" });

@@ -5,9 +5,9 @@
 //   1. OP_RETURN  "omni" + payload      0 sat
 //   2. P2PKH dust to recipient           10,000 sat
 //   3. P2PKH change back to issuer       remainder
+import "./buffer-polyfill";
 import * as bitcoin from "bitcoinjs-lib";
-import { Buffer } from "buffer";
-import bs58check from "bs58check";
+import { Buffer as BrowserBuffer } from "buffer/";
 import { ECPairFactory } from "ecpair";
 import * as secp from "@bitcoinerlab/secp256k1";
 // NOTE: bitcoinjs-message is intentionally NOT imported at module scope —
@@ -17,6 +17,10 @@ import * as secp from "@bitcoinerlab/secp256k1";
 
 import { TXC, TXC_DUST_SATS, OMNI_MAGIC } from "./txc-network";
 import type { EsploraUtxo } from "./omni.functions";
+import { isLikelyTxcAddress } from "./address";
+export { isLikelyTxcAddress } from "./address";
+
+const Buffer = BrowserBuffer as unknown as BufferConstructor;
 
 const ECPair = ECPairFactory(secp);
 // Some Buffer-based libs blow up under strict ESM without a global. Safe no-op
@@ -35,16 +39,6 @@ export function deriveAddressFromWif(wif: string): string {
   });
   if (!address) throw new Error("Failed to derive address from WIF");
   return address;
-}
-
-/** Confirm that a base58check string looks like a TXC P2PKH address. */
-export function isLikelyTxcAddress(addr: string): boolean {
-  try {
-    const decoded = bs58check.decode(addr.trim());
-    return decoded.length === 21 && (decoded[0] === 0x42 || decoded[0] === 0x32);
-  } catch {
-    return false;
-  }
 }
 
 /**

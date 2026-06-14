@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SignAndBroadcast } from "@/components/site/SignAndBroadcast";
 import { payloadSimpleSend } from "@/lib/omni.functions";
-import { isLikelyTxcAddress } from "@/lib/tx-builder";
+import { isLikelyTxcAddress } from "@/lib/address";
 
 export const Route = createFileRoute("/send")({
   validateSearch: z
