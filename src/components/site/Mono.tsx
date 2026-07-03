@@ -1,4 +1,4 @@
-import { Copy, Check } from "lucide-react";
+import { Copy, Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -11,40 +11,56 @@ export function Hash({
   value,
   className,
   full,
+  href,
 }: {
   value: string;
   className?: string;
   full?: boolean;
+  href?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const display = full ? value : shortenHash(value);
   return (
-    <button
-      type="button"
-      onClick={async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        try {
-          await navigator.clipboard.writeText(value);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        } catch {
-          // ignore
-        }
-      }}
-      title={value}
-      className={cn(
-        "inline-flex items-center gap-1.5 font-mono text-foreground/90 hover:text-primary transition-colors group",
-        className,
-      )}
-    >
-      <span>{display}</span>
-      {copied ? (
-        <Check className="h-3 w-3 text-success" />
+    <span className={cn("inline-flex items-center gap-1.5", className)}>
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          title={`${value} — open on mempool`}
+          className="inline-flex items-center gap-1 font-mono text-foreground/90 hover:text-primary transition-colors"
+        >
+          <span>{display}</span>
+          <ExternalLink className="h-3 w-3 opacity-60" />
+        </a>
       ) : (
-        <Copy className="h-3 w-3 opacity-0 group-hover:opacity-60" />
+        <span title={value} className="font-mono text-foreground/90">
+          {display}
+        </span>
       )}
-    </button>
+      <button
+        type="button"
+        onClick={async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          } catch {
+            // ignore
+          }
+        }}
+        title="copy"
+        className="opacity-60 hover:opacity-100 transition-opacity"
+      >
+        {copied ? (
+          <Check className="h-3 w-3 text-success" />
+        ) : (
+          <Copy className="h-3 w-3" />
+        )}
+      </button>
+    </span>
   );
 }
 
