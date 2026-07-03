@@ -316,6 +316,61 @@ export const payloadSimpleSend = createServerFn({ method: "POST" })
     return rpc<string>("omni_createpayload_simplesend", [data.propertyId, data.amount]);
   });
 
+// ----- Holders & tx history for a property -----
+
+export const getTopHolders = createServerFn({ method: "GET" })
+  .inputValidator((d: { id: number; limit?: number }) =>
+    z
+      .object({ id: z.number().int().positive(), limit: z.number().int().min(1).max(200).default(25) })
+      .parse(d),
+  )
+  .handler(
+    async ({
+      data,
+    }): Promise<Array<{ address: string; balance: string; reserved: string }>> => {
+      try {
+        const rows = await rpc<Array<{ address: string; balance: string; reserved: string }>>(
+          "omni_getallbalancesforid",
+          [data.id],
+        );
+        return rows
+          .filter((r) => Number(r.balance) > 0 || Number(r.reserved) > 0)
+          .sort((a, b) => Number(b.balance) - Number(a.balance))
+          .slice(0, data.limit);
+      } catch {
+        return [];
+      }
+    },
+  );
+
+export type GrantEntry = {
+  txid: string;
+  grant?: string;
+  revoke?: string;
+};
+
+export type GrantsInfo = {
+  name: string;
+  issuer: string;
+  creationtxid: string;
+  totaltokens: string;
+  issuances: GrantEntry[];
+};
+
+export const getGrants = createServerFn({ method: "GET" })
+  .inputValidator((d: { id: number }) =>
+    z.object({ id: z.number().int().positive() }).parse(d),
+  )
+  .handler(async ({ data }): Promise<GrantsInfo | null> => {
+    try {
+      return await rpc<GrantsInfo>("omni_getgrants", [data.id]);
+    } catch {
+      return null;
+    }
+  });
+
+
+
 // ----- Esplora proxy (also avoids browser CORS surprises) -----
 
 export const getUtxos = createServerFn({ method: "GET" })
