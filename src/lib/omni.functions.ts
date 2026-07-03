@@ -316,6 +316,69 @@ export const payloadSimpleSend = createServerFn({ method: "POST" })
     return rpc<string>("omni_createpayload_simplesend", [data.propertyId, data.amount]);
   });
 
+// ----- Holders & tx history for a property -----
+
+export const getTopHolders = createServerFn({ method: "GET" })
+  .inputValidator((d: { id: number; limit?: number }) =>
+    z
+      .object({ id: z.number().int().positive(), limit: z.number().int().min(1).max(200).default(25) })
+      .parse(d),
+  )
+  .handler(
+    async ({
+      data,
+    }): Promise<Array<{ address: string; balance: string; reserved: string }>> => {
+      try {
+        const rows = await rpc<Array<{ address: string; balance: string; reserved: string }>>(
+          "omni_getallbalancesforid",
+          [data.id],
+        );
+        return rows
+          .filter((r) => Number(r.balance) > 0 || Number(r.reserved) > 0)
+          .sort((a, b) => Number(b.balance) - Number(a.balance))
+          .slice(0, data.limit);
+      } catch {
+        return [];
+      }
+    },
+  );
+
+export type PropertyTx = {
+  txid: string;
+  type: string;
+  sendingaddress: string;
+  referenceaddress?: string;
+  amount?: string;
+  blockheight?: number;
+  blocktime?: number;
+  valid?: boolean;
+  confirmations?: number;
+};
+
+export const getPropertyHistory = createServerFn({ method: "GET" })
+  .inputValidator((d: { id: number; count?: number }) =>
+    z
+      .object({ id: z.number().int().positive(), count: z.number().int().min(1).max(100).default(25) })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<PropertyTx[]> => {
+      try {
+        // Not universally available on all Omni Core builds — try, then fall back.
+        const rows = await rpc<PropertyTx[]>("omni_listtransactions", [
+          "*",
+          data.count,
+          0,
+          0,
+          9999999,
+        ]);
+        return rows.filter((r) => Number((r as { propertyid?: number }).propertyid) === data.id);
+      } catch {
+        return [];
+      }
+    },
+  );
+
+
 // ----- Esplora proxy (also avoids browser CORS surprises) -----
 
 export const getUtxos = createServerFn({ method: "GET" })
