@@ -119,11 +119,12 @@ function TokenDetailPage() {
           <span className="font-mono">{token.totaltokens}</span>
         </Field>
         <Field label="Issuer">
-          <Hash value={token.issuer} />
+          <Hash value={token.issuer} href={`${MEMPOOL}/address/${token.issuer}`} />
         </Field>
         <Field label="Creation tx">
-          <Hash value={token.creationtxid} />
+          <Hash value={token.creationtxid} href={`${MEMPOOL}/tx/${token.creationtxid}`} />
         </Field>
+
         <Field label="Category">
           <span>
             {token.category || "—"}
