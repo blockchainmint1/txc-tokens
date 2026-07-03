@@ -269,3 +269,137 @@ function BalanceLookup({ propertyId }: { propertyId: number }) {
     </div>
   );
 }
+
+function TopHolders({ propertyId }: { propertyId: number }) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["holders", propertyId],
+    queryFn: () => getTopHolders({ data: { id: propertyId, limit: 25 } }),
+    staleTime: 30_000,
+  });
+
+  return (
+    <div className="rounded-md border border-border bg-card/40 p-4">
+      <h2 className="text-sm font-semibold mb-3">
+        <span className="text-muted-foreground">top</span>
+        <span className="text-primary">/</span>
+        <span>holders</span>
+      </h2>
+      {isLoading && (
+        <div className="text-xs text-muted-foreground flex items-center gap-2">
+          <Loader2 className="h-3 w-3 animate-spin" /> loading holders…
+        </div>
+      )}
+      {error && (
+        <div className="text-xs text-destructive">{(error as Error).message}</div>
+      )}
+      {data && data.length === 0 && (
+        <div className="text-xs text-muted-foreground">No holders yet.</div>
+      )}
+      {data && data.length > 0 && (
+        <ol className="text-xs divide-y divide-border">
+          {data.map((h, i) => (
+            <li key={h.address} className="flex items-center justify-between gap-3 py-1.5">
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="text-muted-foreground w-5 tabular-nums">{i + 1}.</span>
+                <Link
+                  to="/address/$addr"
+                  params={{ addr: h.address }}
+                  className="font-mono truncate hover:text-primary"
+                  title={h.address}
+                >
+                  {h.address.slice(0, 8)}…{h.address.slice(-6)}
+                </Link>
+              </span>
+              <span className="font-mono text-primary tabular-nums">{h.balance}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function IssuanceHistory({
+  propertyId,
+  managed,
+  creationTxid,
+}: {
+  propertyId: number;
+  managed: boolean;
+  creationTxid: string;
+}) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["grants", propertyId],
+    queryFn: () => getGrants({ data: { id: propertyId } }),
+    staleTime: 30_000,
+    enabled: managed,
+  });
+
+  return (
+    <div className="rounded-md border border-border bg-card/40 p-4">
+      <h2 className="text-sm font-semibold mb-3">
+        <span className="text-muted-foreground">tx</span>
+        <span className="text-primary">/</span>
+        <span>history</span>
+      </h2>
+
+      <div className="text-xs mb-3 pb-3 border-b border-border">
+        <span className="text-muted-foreground">creation · </span>
+        <Hash value={creationTxid} href={`${MEMPOOL}/tx/${creationTxid}`} />
+      </div>
+
+      {!managed && (
+        <div className="text-xs text-muted-foreground">
+          Fixed-supply token — no post-issuance history. Individual sends are visible on
+          each holder's{" "}
+          <a
+            href="https://mempool.texitcoin.org"
+            target="_blank"
+            rel="noreferrer"
+            className="text-primary hover:underline"
+          >
+            mempool
+          </a>{" "}
+          address page.
+        </div>
+      )}
+
+      {managed && isLoading && (
+        <div className="text-xs text-muted-foreground flex items-center gap-2">
+          <Loader2 className="h-3 w-3 animate-spin" /> loading history…
+        </div>
+      )}
+      {managed && error && (
+        <div className="text-xs text-destructive">{(error as Error).message}</div>
+      )}
+      {managed && data && data.issuances.length === 0 && (
+        <div className="text-xs text-muted-foreground">No grants or revokes yet.</div>
+      )}
+      {managed && data && data.issuances.length > 0 && (
+        <ol className="text-xs divide-y divide-border">
+          {data.issuances.map((e) => {
+            const isGrant = e.grant !== undefined;
+            const amount = e.grant ?? e.revoke ?? "";
+            return (
+              <li key={e.txid} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="flex items-center gap-2 min-w-0">
+                  <Tag tone={isGrant ? "success" : "destructive"}>
+                    {isGrant ? "grant" : "revoke"}
+                  </Tag>
+                  <Hash value={e.txid} href={`${MEMPOOL}/tx/${e.txid}`} />
+                </span>
+                <span
+                  className={`font-mono tabular-nums ${isGrant ? "text-success" : "text-destructive"}`}
+                >
+                  {isGrant ? "+" : "−"}
+                  {amount}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
