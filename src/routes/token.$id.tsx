@@ -170,9 +170,20 @@ function TokenDetailPage() {
           />
         </div>
       </div>
+
+      <div className="mt-8 grid lg:grid-cols-2 gap-6">
+        <TopHolders propertyId={token.propertyid} />
+        <IssuanceHistory
+          propertyId={token.propertyid}
+          managed={token.managedissuance}
+          creationTxid={token.creationtxid}
+        />
+      </div>
     </Layout>
   );
 }
+
+
 
 function Field({
   label,
