@@ -7,12 +7,15 @@ import { Layout } from "@/components/site/Layout";
 import { Hash, Tag } from "@/components/site/Mono";
 import { TokenIcon } from "@/components/site/TokenIcon";
 import { IconUpdateForm } from "@/components/site/IconUpdateForm";
-import { getBalance, getToken } from "@/lib/omni.functions";
+import { getBalance, getToken, getTopHolders, getGrants } from "@/lib/omni.functions";
 import { getIcon } from "@/lib/icons.functions";
 import { iconFromTokenData } from "@/lib/icons";
 import { isLikelyTxcAddress } from "@/lib/address";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+const MEMPOOL = "https://mempool.texitcoin.org";
+
 
 export const Route = createFileRoute("/token/$id")({
   loader: async ({ params, context }) => {
