@@ -343,40 +343,32 @@ export const getTopHolders = createServerFn({ method: "GET" })
     },
   );
 
-export type PropertyTx = {
+export type GrantEntry = {
   txid: string;
-  type: string;
-  sendingaddress: string;
-  referenceaddress?: string;
-  amount?: string;
-  blockheight?: number;
-  blocktime?: number;
-  valid?: boolean;
-  confirmations?: number;
+  grant?: string;
+  revoke?: string;
 };
 
-export const getPropertyHistory = createServerFn({ method: "GET" })
-  .inputValidator((d: { id: number; count?: number }) =>
-    z
-      .object({ id: z.number().int().positive(), count: z.number().int().min(1).max(100).default(25) })
-      .parse(d),
+export type GrantsInfo = {
+  name: string;
+  issuer: string;
+  creationtxid: string;
+  totaltokens: string;
+  issuances: GrantEntry[];
+};
+
+export const getGrants = createServerFn({ method: "GET" })
+  .inputValidator((d: { id: number }) =>
+    z.object({ id: z.number().int().positive() }).parse(d),
   )
-  .handler(async ({ data }): Promise<PropertyTx[]> => {
-      try {
-        // Not universally available on all Omni Core builds — try, then fall back.
-        const rows = await rpc<PropertyTx[]>("omni_listtransactions", [
-          "*",
-          data.count,
-          0,
-          0,
-          9999999,
-        ]);
-        return rows.filter((r) => Number((r as { propertyid?: number }).propertyid) === data.id);
-      } catch {
-        return [];
-      }
-    },
-  );
+  .handler(async ({ data }): Promise<GrantsInfo | null> => {
+    try {
+      return await rpc<GrantsInfo>("omni_getgrants", [data.id]);
+    } catch {
+      return null;
+    }
+  });
+
 
 
 // ----- Esplora proxy (also avoids browser CORS surprises) -----
