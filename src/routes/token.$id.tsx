@@ -388,12 +388,23 @@ function IssuanceHistory({
                   </Tag>
                   <Hash value={e.txid} href={`${MEMPOOL}/tx/${e.txid}`} />
                 </span>
-                <span
-                  className={`font-mono tabular-nums ${isGrant ? "text-success" : "text-destructive"}`}
-                >
-                  {isGrant ? "+" : "−"}
-                  {amount}
+                <span className="flex items-center gap-3 ml-auto">
+                  <span
+                    className={`font-mono tabular-nums ${isGrant ? "text-success" : "text-destructive"}`}
+                  >
+                    {isGrant ? "+" : "−"}
+                    {amount}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground tabular-nums">
+                    {e.blocktime
+                      ? new Date(e.blocktime * 1000)
+                          .toISOString()
+                          .slice(0, 16)
+                          .replace("T", " ")
+                      : "unconfirmed"}
+                  </span>
                 </span>
+
               </li>
             );
           })}
