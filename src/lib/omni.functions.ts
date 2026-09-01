@@ -429,10 +429,16 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
     z.object({ address: z.string().min(26).max(64) }).parse(d),
   )
   .handler(async ({ data }): Promise<OmniAddressTx[]> => {
+    const sortNewestFirst = (txs: OmniAddressTx[]) =>
+      txs.sort((a, b) => {
+        const at = a.blocktime ?? Number.MAX_SAFE_INTEGER;
+        const bt = b.blocktime ?? Number.MAX_SAFE_INTEGER;
+        if (bt !== at) return bt - at;
+        return (b.block ?? 0) - (a.block ?? 0);
+      });
+
+    // 1) Fast path: node wallet knows the address.
     try {
-      // Unlike the general address endpoint, this returns Omni transactions
-      // directly, so token activity is not hidden behind unrelated TXC sends.
-      // Page through the node until every Omni transaction has been collected.
       const pageSize = 1000;
       const txs: OmniAddressTx[] = [];
       let skip = 0;
@@ -446,16 +452,60 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
         if (page.length < pageSize) break;
         skip += page.length;
       }
-      return txs
-        .filter((tx) => Boolean(tx.txid && tx.type))
-        .sort((a, b) => {
-          const timeDiff = (b.blocktime ?? 0) - (a.blocktime ?? 0);
-          return timeDiff || (b.confirmations ?? 0) - (a.confirmations ?? 0);
-        });
+      const valid = txs.filter((tx) => Boolean(tx.txid && tx.type));
+      if (valid.length > 0) return sortNewestFirst(valid);
+    } catch {
+      // fall through to the indexer path
+    }
+
+    // 2) Fallback: the node only indexes wallet addresses, so walk the
+    // mempool/Esplora indexer for this address and ask the node which of
+    // those transactions are Omni transactions.
+    try {
+      const MAX_TXS = 500;
+      const txids: string[] = [];
+      let lastSeen = "";
+      while (txids.length < MAX_TXS) {
+        const page = await esplora<Array<{ txid: string }>>(
+          `/address/${data.address}/txs/chain${lastSeen ? `/${lastSeen}` : ""}`,
+        );
+        if (page.length === 0) break;
+        for (const t of page) txids.push(t.txid);
+        lastSeen = page[page.length - 1]!.txid;
+        if (page.length < 25) break;
+      }
+      // Include anything still unconfirmed.
+      try {
+        const pending = await esplora<Array<{ txid: string }>>(
+          `/address/${data.address}/txs/mempool`,
+        );
+        txids.unshift(...pending.map((t) => t.txid));
+      } catch {
+        /* ignore */
+      }
+
+      const out: OmniAddressTx[] = [];
+      const CHUNK = 8;
+      for (let i = 0; i < txids.length; i += CHUNK) {
+        const resolved = await Promise.all(
+          txids.slice(i, i + CHUNK).map(async (txid) => {
+            try {
+              return await rpc<OmniAddressTx>("omni_gettransaction", [txid]);
+            } catch {
+              return null;
+            }
+          }),
+        );
+        for (const tx of resolved) {
+          if (tx && tx.txid && tx.type) out.push(tx);
+        }
+      }
+      return sortNewestFirst(out);
     } catch {
       return [];
     }
   });
+
 
 
 
