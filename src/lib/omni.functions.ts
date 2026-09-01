@@ -394,38 +394,28 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
     z
       .object({
         address: z.string().min(26).max(64),
-        limit: z.number().int().min(1).max(100).default(50),
+        limit: z.number().int().min(1).max(1000).default(1000),
       })
       .parse(d),
   )
   .handler(async ({ data }): Promise<OmniAddressTx[]> => {
-    type EsploraAddrTx = {
-      txid: string;
-      status: { confirmed: boolean; block_height?: number; block_time?: number };
-    };
-    let txs: EsploraAddrTx[] = [];
     try {
-      txs = await esplora<EsploraAddrTx[]>(`/address/${data.address}/txs`);
+      // Unlike the general address endpoint, this returns Omni transactions
+      // directly, so token activity is not hidden behind unrelated TXC sends.
+      const txs = await rpc<OmniAddressTx[]>("omni_listtransactions", [
+        data.address,
+        data.limit,
+        0,
+      ]);
+      return txs
+        .filter((tx) => Boolean(tx.txid && tx.type))
+        .sort((a, b) => {
+          const timeDiff = (b.blocktime ?? 0) - (a.blocktime ?? 0);
+          return timeDiff || (b.confirmations ?? 0) - (a.confirmations ?? 0);
+        });
     } catch {
       return [];
     }
-    const slice = txs.slice(0, data.limit);
-    const results = await Promise.all(
-      slice.map(async (t) => {
-        try {
-          const ot = await rpc<OmniAddressTx>("omni_gettransaction", [t.txid]);
-          return { ...ot, blocktime: ot.blocktime ?? t.status.block_time };
-        } catch {
-          return null;
-        }
-      }),
-    );
-    const valid: OmniAddressTx[] = [];
-    for (const r of results) {
-      if (r && r.type) valid.push(r);
-    }
-    valid.sort((a, b) => (b.blocktime ?? 0) - (a.blocktime ?? 0));
-    return valid;
   });
 
 
