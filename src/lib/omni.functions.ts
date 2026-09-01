@@ -52,13 +52,17 @@ async function omniTx<T = unknown>(txid: string): Promise<T> {
   }
 }
 
-const ESPLORA = `${(process.env.TXC_MEMPOOL || "https://mempool.texitcoin.org").replace(/\/$/, "")}/api`;
+function esploraBase() {
+  const base = process.env.TXC_MEMPOOL || "https://mempool.texitcoin.org";
+  return `${base.replace(/\/$/, "")}/api`;
+}
 
 async function esplora<T>(path: string): Promise<T> {
-  const res = await fetch(`${ESPLORA}${path}`);
+  const res = await fetch(`${esploraBase()}${path}`);
   if (!res.ok) throw new Error(`Esplora ${path} HTTP ${res.status}`);
   return (await res.json()) as T;
 }
+
 
 
 // ---------------------------------------------------------------------------
