@@ -403,10 +403,7 @@ export const getGrants = createServerFn({ method: "GET" })
         const resolved = await Promise.all(
           slice.map(async (e) => {
             try {
-              const tx = await rpc<{ block?: number; blocktime?: number }>(
-                "omni_gettransaction",
-                [e.txid],
-              );
+              const tx = await omniTx<{ block?: number; blocktime?: number }>(e.txid);
               return { ...e, block: tx.block, blocktime: tx.blocktime };
             } catch {
               return e;
@@ -516,7 +513,7 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
         const resolved = await Promise.all(
           txids.slice(i, i + CHUNK).map(async (txid) => {
             try {
-              return await rpc<OmniAddressTx>("omni_gettransaction", [txid]);
+              return await omniTx<OmniAddressTx>(txid);
             } catch {
               return null;
             }
@@ -550,7 +547,7 @@ export const getRawTx = createServerFn({ method: "GET" })
     z.object({ txid: z.string().regex(/^[0-9a-f]{64}$/i) }).parse(d),
   )
   .handler(async ({ data }): Promise<string> => {
-    const res = await fetch(`${ESPLORA}/tx/${data.txid}/hex`);
+    const res = await fetch(`${esploraBase()}/tx/${data.txid}/hex`);
     if (!res.ok) throw new Error(`Esplora /tx/${data.txid}/hex HTTP ${res.status}`);
     return await res.text();
   });
@@ -571,7 +568,7 @@ export const broadcastTx = createServerFn({ method: "POST" })
     z.object({ rawHex: z.string().regex(/^[0-9a-f]+$/i).min(20) }).parse(d),
   )
   .handler(async ({ data }): Promise<string> => {
-    const res = await fetch(`${ESPLORA}/tx`, {
+    const res = await fetch(`${esploraBase()}/tx`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: data.rawHex,
