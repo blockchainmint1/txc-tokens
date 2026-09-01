@@ -347,6 +347,8 @@ export type GrantEntry = {
   txid: string;
   grant?: string;
   revoke?: string;
+  block?: number;
+  blocktime?: number;
 };
 
 export type GrantsInfo = {
@@ -364,12 +366,45 @@ export const getGrants = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<GrantsInfo | null> => {
     try {
       const info = await rpc<GrantsInfo>("omni_getgrants", [data.id]);
-      // Node returns oldest → newest; reverse so newest is on top.
-      return { ...info, issuances: [...info.issuances].reverse() };
+      const entries = [...(info.issuances ?? [])];
+
+      // The node's grant list isn't reliably chronological, so look up each
+      // issuance tx and sort by confirmation time (unconfirmed first).
+      const enriched: GrantEntry[] = [];
+      const CHUNK = 8;
+      for (let i = 0; i < entries.length; i += CHUNK) {
+        const slice = entries.slice(i, i + CHUNK);
+        const resolved = await Promise.all(
+          slice.map(async (e) => {
+            try {
+              const tx = await rpc<{ block?: number; blocktime?: number }>(
+                "omni_gettransaction",
+                [e.txid],
+              );
+              return { ...e, block: tx.block, blocktime: tx.blocktime };
+            } catch {
+              return e;
+            }
+          }),
+        );
+        enriched.push(...resolved);
+      }
+
+      enriched.sort((a, b) => {
+        const at = a.blocktime ?? Number.MAX_SAFE_INTEGER;
+        const bt = b.blocktime ?? Number.MAX_SAFE_INTEGER;
+        if (bt !== at) return bt - at;
+        const ab = a.block ?? Number.MAX_SAFE_INTEGER;
+        const bb = b.block ?? Number.MAX_SAFE_INTEGER;
+        return bb - ab;
+      });
+
+      return { ...info, issuances: enriched };
     } catch {
       return null;
     }
   });
+
 
 // ----- Address Omni tx history -----
 
