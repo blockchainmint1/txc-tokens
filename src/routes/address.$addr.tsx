@@ -143,7 +143,7 @@ function AddressPage() {
 function AddressHistory({ addr }: { addr: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["addr-history", addr],
-    queryFn: () => getAddressOmniHistory({ data: { address: addr, limit: 50 } }),
+    queryFn: () => getAddressOmniHistory({ data: { address: addr, limit: 1000 } }),
     staleTime: 15_000,
   });
 
