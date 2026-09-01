@@ -6,13 +6,23 @@ import { z } from "zod";
 // Esplora base URL stay out of the client bundle.
 // ---------------------------------------------------------------------------
 
-async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
-  const url = process.env.TXC_RPC_ADDRESS;
+async function rpc<T = unknown>(
+  method: string,
+  params: unknown[] = [],
+  opts?: { wallet?: string },
+): Promise<T> {
+  const base = process.env.TXC_RPC_ADDRESS;
   const user = process.env.TXC_RPC_USER;
   const pass = process.env.TXC_RPC_PASSWORD;
-  if (!url || !user || !pass) {
+  if (!base || !user || !pass) {
     throw new Error("TXC RPC credentials not configured");
   }
+  // Some Omni RPCs (omni_gettransaction, omni_listtransactions) are wallet
+  // RPCs and must be requested through a /wallet/<name> URI path.
+  const url =
+    opts?.wallet && !base.includes("/wallet/")
+      ? `${base.replace(/\/$/, "")}/wallet/${opts.wallet}`
+      : base;
   const auth = Buffer.from(`${user}:${pass}`).toString("base64");
   const res = await fetch(url, {
     method: "POST",
@@ -31,13 +41,25 @@ async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise
   return json.result as T;
 }
 
-const ESPLORA = "https://mempool.texitcoin.org/api";
+// omni_gettransaction is a wallet RPC; route it through a loaded wallet.
+async function omniTx<T = unknown>(txid: string): Promise<T> {
+  try {
+    return await rpc<T>("omni_gettransaction", [txid], { wallet: "watch" });
+  } catch (err) {
+    const msg = String(err);
+    if (msg.includes("No Omni Layer Protocol transaction")) throw err;
+    return await rpc<T>("omni_gettransaction", [txid]);
+  }
+}
+
+const ESPLORA = `${(process.env.TXC_MEMPOOL || "https://mempool.texitcoin.org").replace(/\/$/, "")}/api`;
 
 async function esplora<T>(path: string): Promise<T> {
   const res = await fetch(`${ESPLORA}${path}`);
   if (!res.ok) throw new Error(`Esplora ${path} HTTP ${res.status}`);
   return (await res.json()) as T;
 }
+
 
 // ---------------------------------------------------------------------------
 // Types
