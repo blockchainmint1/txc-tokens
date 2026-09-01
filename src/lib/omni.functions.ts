@@ -363,9 +363,62 @@ export const getGrants = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }): Promise<GrantsInfo | null> => {
     try {
-      return await rpc<GrantsInfo>("omni_getgrants", [data.id]);
+      const info = await rpc<GrantsInfo>("omni_getgrants", [data.id]);
+      // Node returns oldest → newest; reverse so newest is on top.
+      return { ...info, issuances: [...info.issuances].reverse() };
     } catch {
       return null;
+    }
+  });
+
+// ----- Address Omni tx history -----
+
+export type OmniAddressTx = {
+  txid: string;
+  type: string;
+  type_int?: number;
+  propertyid?: number;
+  propertyname?: string;
+  divisible?: boolean;
+  amount?: string;
+  sendingaddress?: string;
+  referenceaddress?: string;
+  valid?: boolean;
+  confirmations?: number;
+  blocktime?: number;
+  block?: number;
+};
+
+export const getAddressOmniHistory = createServerFn({ method: "GET" })
+  .inputValidator((d: { address: string }) =>
+    z.object({ address: z.string().min(26).max(64) }).parse(d),
+  )
+  .handler(async ({ data }): Promise<OmniAddressTx[]> => {
+    try {
+      // Unlike the general address endpoint, this returns Omni transactions
+      // directly, so token activity is not hidden behind unrelated TXC sends.
+      // Page through the node until every Omni transaction has been collected.
+      const pageSize = 1000;
+      const txs: OmniAddressTx[] = [];
+      let skip = 0;
+      while (true) {
+        const page = await rpc<OmniAddressTx[]>("omni_listtransactions", [
+          data.address,
+          pageSize,
+          skip,
+        ]);
+        txs.push(...page);
+        if (page.length < pageSize) break;
+        skip += page.length;
+      }
+      return txs
+        .filter((tx) => Boolean(tx.txid && tx.type))
+        .sort((a, b) => {
+          const timeDiff = (b.blocktime ?? 0) - (a.blocktime ?? 0);
+          return timeDiff || (b.confirmations ?? 0) - (a.confirmations ?? 0);
+        });
+    } catch {
+      return [];
     }
   });
 
