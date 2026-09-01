@@ -154,7 +154,7 @@ function AddressHistory({ addr }: { addr: string }) {
         <span className="text-primary">/</span>
         <span>history</span>
         <span className="text-muted-foreground text-xs font-normal ml-2">
-          (newest first, up to 50)
+          (newest first, up to 1000)
         </span>
       </h2>
 
