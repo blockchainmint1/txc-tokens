@@ -6,13 +6,23 @@ import { z } from "zod";
 // Esplora base URL stay out of the client bundle.
 // ---------------------------------------------------------------------------
 
-async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
-  const url = process.env.TXC_RPC_ADDRESS;
+async function rpc<T = unknown>(
+  method: string,
+  params: unknown[] = [],
+  opts?: { wallet?: string },
+): Promise<T> {
+  const base = process.env.TXC_RPC_ADDRESS;
   const user = process.env.TXC_RPC_USER;
   const pass = process.env.TXC_RPC_PASSWORD;
-  if (!url || !user || !pass) {
+  if (!base || !user || !pass) {
     throw new Error("TXC RPC credentials not configured");
   }
+  // Some Omni RPCs (omni_gettransaction, omni_listtransactions) are wallet
+  // RPCs and must be requested through a /wallet/<name> URI path.
+  const url =
+    opts?.wallet && !base.includes("/wallet/")
+      ? `${base.replace(/\/$/, "")}/wallet/${opts.wallet}`
+      : base;
   const auth = Buffer.from(`${user}:${pass}`).toString("base64");
   const res = await fetch(url, {
     method: "POST",
@@ -31,13 +41,29 @@ async function rpc<T = unknown>(method: string, params: unknown[] = []): Promise
   return json.result as T;
 }
 
-const ESPLORA = "https://mempool.texitcoin.org/api";
+// omni_gettransaction is a wallet RPC; route it through a loaded wallet.
+async function omniTx<T = unknown>(txid: string): Promise<T> {
+  try {
+    return await rpc<T>("omni_gettransaction", [txid], { wallet: "watch" });
+  } catch (err) {
+    const msg = String(err);
+    if (msg.includes("No Omni Layer Protocol transaction")) throw err;
+    return await rpc<T>("omni_gettransaction", [txid]);
+  }
+}
+
+function esploraBase() {
+  const base = process.env.TXC_MEMPOOL || "https://mempool.texitcoin.org";
+  return `${base.replace(/\/$/, "")}/api`;
+}
 
 async function esplora<T>(path: string): Promise<T> {
-  const res = await fetch(`${ESPLORA}${path}`);
+  const res = await fetch(`${esploraBase()}${path}`);
   if (!res.ok) throw new Error(`Esplora ${path} HTTP ${res.status}`);
   return (await res.json()) as T;
 }
+
+
 
 // ---------------------------------------------------------------------------
 // Types
@@ -377,10 +403,7 @@ export const getGrants = createServerFn({ method: "GET" })
         const resolved = await Promise.all(
           slice.map(async (e) => {
             try {
-              const tx = await rpc<{ block?: number; blocktime?: number }>(
-                "omni_gettransaction",
-                [e.txid],
-              );
+              const tx = await omniTx<{ block?: number; blocktime?: number }>(e.txid);
               return { ...e, block: tx.block, blocktime: tx.blocktime };
             } catch {
               return e;
@@ -429,33 +452,83 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
     z.object({ address: z.string().min(26).max(64) }).parse(d),
   )
   .handler(async ({ data }): Promise<OmniAddressTx[]> => {
+    const sortNewestFirst = (txs: OmniAddressTx[]) =>
+      txs.sort((a, b) => {
+        const at = a.blocktime ?? Number.MAX_SAFE_INTEGER;
+        const bt = b.blocktime ?? Number.MAX_SAFE_INTEGER;
+        if (bt !== at) return bt - at;
+        return (b.block ?? 0) - (a.block ?? 0);
+      });
+
+    // 1) Fast path: node wallet knows the address.
     try {
-      // Unlike the general address endpoint, this returns Omni transactions
-      // directly, so token activity is not hidden behind unrelated TXC sends.
-      // Page through the node until every Omni transaction has been collected.
       const pageSize = 1000;
       const txs: OmniAddressTx[] = [];
       let skip = 0;
       while (true) {
-        const page = await rpc<OmniAddressTx[]>("omni_listtransactions", [
-          data.address,
-          pageSize,
-          skip,
-        ]);
+        const page = await rpc<OmniAddressTx[]>(
+          "omni_listtransactions",
+          [data.address, pageSize, skip],
+          { wallet: "watch" },
+        );
         txs.push(...page);
         if (page.length < pageSize) break;
         skip += page.length;
       }
-      return txs
-        .filter((tx) => Boolean(tx.txid && tx.type))
-        .sort((a, b) => {
-          const timeDiff = (b.blocktime ?? 0) - (a.blocktime ?? 0);
-          return timeDiff || (b.confirmations ?? 0) - (a.confirmations ?? 0);
-        });
+      const valid = txs.filter((tx) => Boolean(tx.txid && tx.type));
+      if (valid.length > 0) return sortNewestFirst(valid);
+    } catch {
+      // fall through to the indexer path
+    }
+
+    // 2) Fallback: the node only tracks Omni history for wallet addresses, so
+    // pull this address's transactions from the mempool indexer and ask the
+    // node which of them are Omni Layer transactions.
+    const txids: string[] = [];
+    try {
+      const pending = await esplora<Array<{ txid: string }>>(
+        `/address/${data.address}/txs/mempool`,
+      );
+      txids.push(...pending.map((t) => t.txid));
+    } catch {
+      /* ignore */
+    }
+    try {
+      const confirmed = await esplora<Array<{ txid: string }>>(
+        `/address/${data.address}/txs`,
+      );
+      for (const t of confirmed) {
+        if (!txids.includes(t.txid)) txids.push(t.txid);
+      }
+    } catch {
+      /* ignore */
+    }
+
+    try {
+
+
+      const out: OmniAddressTx[] = [];
+      const CHUNK = 8;
+      for (let i = 0; i < txids.length; i += CHUNK) {
+        const resolved = await Promise.all(
+          txids.slice(i, i + CHUNK).map(async (txid) => {
+            try {
+              return await omniTx<OmniAddressTx>(txid);
+            } catch {
+              return null;
+            }
+          }),
+        );
+        for (const tx of resolved) {
+          if (tx && tx.txid && tx.type) out.push(tx);
+        }
+      }
+      return sortNewestFirst(out);
     } catch {
       return [];
     }
   });
+
 
 
 
@@ -474,7 +547,7 @@ export const getRawTx = createServerFn({ method: "GET" })
     z.object({ txid: z.string().regex(/^[0-9a-f]{64}$/i) }).parse(d),
   )
   .handler(async ({ data }): Promise<string> => {
-    const res = await fetch(`${ESPLORA}/tx/${data.txid}/hex`);
+    const res = await fetch(`${esploraBase()}/tx/${data.txid}/hex`);
     if (!res.ok) throw new Error(`Esplora /tx/${data.txid}/hex HTTP ${res.status}`);
     return await res.text();
   });
@@ -495,7 +568,7 @@ export const broadcastTx = createServerFn({ method: "POST" })
     z.object({ rawHex: z.string().regex(/^[0-9a-f]+$/i).min(20) }).parse(d),
   )
   .handler(async ({ data }): Promise<string> => {
-    const res = await fetch(`${ESPLORA}/tx`, {
+    const res = await fetch(`${esploraBase()}/tx`, {
       method: "POST",
       headers: { "content-type": "text/plain" },
       body: data.rawHex,
