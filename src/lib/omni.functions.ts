@@ -363,10 +363,66 @@ export const getGrants = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }): Promise<GrantsInfo | null> => {
     try {
-      return await rpc<GrantsInfo>("omni_getgrants", [data.id]);
+      const info = await rpc<GrantsInfo>("omni_getgrants", [data.id]);
+      // Node returns oldest → newest; reverse so newest is on top.
+      return { ...info, issuances: [...info.issuances].reverse() };
     } catch {
       return null;
     }
+  });
+
+// ----- Address Omni tx history -----
+
+export type OmniAddressTx = {
+  txid: string;
+  type: string;
+  type_int?: number;
+  propertyid?: number;
+  propertyname?: string;
+  divisible?: boolean;
+  amount?: string;
+  sendingaddress?: string;
+  referenceaddress?: string;
+  valid?: boolean;
+  confirmations?: number;
+  blocktime?: number;
+  block?: number;
+};
+
+export const getAddressOmniHistory = createServerFn({ method: "GET" })
+  .inputValidator((d: { address: string; limit?: number }) =>
+    z
+      .object({
+        address: z.string().min(26).max(64),
+        limit: z.number().int().min(1).max(100).default(50),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<OmniAddressTx[]> => {
+    type EsploraAddrTx = {
+      txid: string;
+      status: { confirmed: boolean; block_height?: number; block_time?: number };
+    };
+    let txs: EsploraAddrTx[] = [];
+    try {
+      txs = await esplora<EsploraAddrTx[]>(`/address/${data.address}/txs`);
+    } catch {
+      return [];
+    }
+    const slice = txs.slice(0, data.limit);
+    const results = await Promise.all(
+      slice.map(async (t) => {
+        try {
+          const ot = await rpc<OmniAddressTx>("omni_gettransaction", [t.txid]);
+          return { ...ot, blocktime: ot.blocktime ?? t.status.block_time };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return results
+      .filter((r): r is OmniAddressTx => r !== null && !!r.type)
+      .sort((a, b) => (b.blocktime ?? 0) - (a.blocktime ?? 0));
   });
 
 
