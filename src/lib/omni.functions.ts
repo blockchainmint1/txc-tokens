@@ -390,23 +390,27 @@ export type OmniAddressTx = {
 };
 
 export const getAddressOmniHistory = createServerFn({ method: "GET" })
-  .inputValidator((d: { address: string; limit?: number }) =>
-    z
-      .object({
-        address: z.string().min(26).max(64),
-        limit: z.number().int().min(1).max(1000).default(1000),
-      })
-      .parse(d),
+  .inputValidator((d: { address: string }) =>
+    z.object({ address: z.string().min(26).max(64) }).parse(d),
   )
   .handler(async ({ data }): Promise<OmniAddressTx[]> => {
     try {
       // Unlike the general address endpoint, this returns Omni transactions
       // directly, so token activity is not hidden behind unrelated TXC sends.
-      const txs = await rpc<OmniAddressTx[]>("omni_listtransactions", [
-        data.address,
-        data.limit,
-        0,
-      ]);
+      // Page through the node until every Omni transaction has been collected.
+      const pageSize = 1000;
+      const txs: OmniAddressTx[] = [];
+      let skip = 0;
+      while (true) {
+        const page = await rpc<OmniAddressTx[]>("omni_listtransactions", [
+          data.address,
+          pageSize,
+          skip,
+        ]);
+        txs.push(...page);
+        if (page.length < pageSize) break;
+        skip += page.length;
+      }
       return txs
         .filter((tx) => Boolean(tx.txid && tx.type))
         .sort((a, b) => {
