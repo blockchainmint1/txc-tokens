@@ -420,9 +420,12 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
         }
       }),
     );
-    return results
-      .filter((r): r is OmniAddressTx => r !== null && !!r.type)
-      .sort((a, b) => (b.blocktime ?? 0) - (a.blocktime ?? 0));
+    const valid: OmniAddressTx[] = [];
+    for (const r of results) {
+      if (r && r.type) valid.push(r);
+    }
+    valid.sort((a, b) => (b.blocktime ?? 0) - (a.blocktime ?? 0));
+    return valid;
   });
 
 
