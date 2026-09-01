@@ -466,11 +466,11 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
       const txs: OmniAddressTx[] = [];
       let skip = 0;
       while (true) {
-        const page = await rpc<OmniAddressTx[]>("omni_listtransactions", [
-          data.address,
-          pageSize,
-          skip,
-        ]);
+        const page = await rpc<OmniAddressTx[]>(
+          "omni_listtransactions",
+          [data.address, pageSize, skip],
+          { wallet: "watch" },
+        );
         txs.push(...page);
         if (page.length < pageSize) break;
         skip += page.length;
@@ -481,31 +481,31 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
       // fall through to the indexer path
     }
 
-    // 2) Fallback: the node only indexes wallet addresses, so walk the
-    // mempool/Esplora indexer for this address and ask the node which of
-    // those transactions are Omni transactions.
+    // 2) Fallback: the node only tracks Omni history for wallet addresses, so
+    // pull this address's transactions from the mempool indexer and ask the
+    // node which of them are Omni Layer transactions.
+    const txids: string[] = [];
     try {
-      const MAX_TXS = 500;
-      const txids: string[] = [];
-      let lastSeen = "";
-      while (txids.length < MAX_TXS) {
-        const page = await esplora<Array<{ txid: string }>>(
-          `/address/${data.address}/txs/chain${lastSeen ? `/${lastSeen}` : ""}`,
-        );
-        if (page.length === 0) break;
-        for (const t of page) txids.push(t.txid);
-        lastSeen = page[page.length - 1]!.txid;
-        if (page.length < 25) break;
+      const pending = await esplora<Array<{ txid: string }>>(
+        `/address/${data.address}/txs/mempool`,
+      );
+      txids.push(...pending.map((t) => t.txid));
+    } catch {
+      /* ignore */
+    }
+    try {
+      const confirmed = await esplora<Array<{ txid: string }>>(
+        `/address/${data.address}/txs`,
+      );
+      for (const t of confirmed) {
+        if (!txids.includes(t.txid)) txids.push(t.txid);
       }
-      // Include anything still unconfirmed.
-      try {
-        const pending = await esplora<Array<{ txid: string }>>(
-          `/address/${data.address}/txs/mempool`,
-        );
-        txids.unshift(...pending.map((t) => t.txid));
-      } catch {
-        /* ignore */
-      }
+    } catch {
+      /* ignore */
+    }
+
+    try {
+
 
       const out: OmniAddressTx[] = [];
       const CHUNK = 8;
