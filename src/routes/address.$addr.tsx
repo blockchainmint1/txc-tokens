@@ -141,11 +141,30 @@ function AddressPage() {
 }
 
 function AddressHistory({ addr }: { addr: string }) {
+  const queryClient = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ["addr-history", addr],
     queryFn: () => getAddressOmniHistory({ data: { address: addr } }),
     staleTime: 15_000,
   });
+
+  // A cold index backfills in time-budgeted passes; keep going until it's done,
+  // refreshing the list after each pass.
+  const [backfilling, setBackfilling] = useState(false);
+  useQuery({
+    queryKey: ["omni-index-sync", addr],
+    enabled: !isLoading,
+    refetchInterval: backfilling ? 1_000 : false,
+    queryFn: async () => {
+      const res = await syncOmniTxIndex();
+      setBackfilling(res.remaining > 0);
+      if (res.added > 0) {
+        await queryClient.invalidateQueries({ queryKey: ["addr-history", addr] });
+      }
+      return res;
+    },
+  });
+
 
   return (
     <div className="rounded-md border border-border bg-card/40 p-4">
