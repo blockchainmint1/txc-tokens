@@ -565,6 +565,7 @@ async function syncIndex(budgetMs = 12_000): Promise<OmniSyncResult> {
 
   let added = 0;
   let done = 0;
+  let lastError: string | undefined;
   const BATCH = 24;
   for (let i = 0; i < missing.length; i += BATCH) {
     const batch = missing.slice(i, i + BATCH);
@@ -574,22 +575,25 @@ async function syncIndex(budgetMs = 12_000): Promise<OmniSyncResult> {
         .from("omni_tx_index")
         .upsert(resolved.map(txToIndexRow), { onConflict: "txid" });
       if (error) {
-        return {
-          scannedFrom: from,
-          tip,
-          added,
-          remaining: missing.length - done,
-          error: `omni_tx_index upsert: ${error.message}`,
-        };
+        // Don't let one bad row stall the whole backfill.
+        lastError = `omni_tx_index upsert: ${error.message}`;
+      } else {
+        added += resolved.length;
       }
-      added += resolved.length;
     }
     done += batch.length;
     if (Date.now() - started > budgetMs) break;
   }
 
-  return { scannedFrom: from, tip, added, remaining: missing.length - done };
+  return {
+    scannedFrom: from,
+    tip,
+    added,
+    remaining: missing.length - done,
+    ...(lastError ? { error: lastError } : {}),
+  };
 }
+
 
 export const syncOmniTxIndex = createServerFn({ method: "POST" }).handler(
   async (): Promise<OmniSyncResult> => syncIndex(),
