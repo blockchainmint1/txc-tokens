@@ -587,10 +587,11 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
 
     // Keep the index warm: fills a cold index and picks up new blocks.
     try {
-      await syncOmniTxIndex();
-    } catch {
-      /* serve whatever is already indexed */
+      await syncIndex();
+    } catch (err) {
+      console.error("omni index sync failed", err);
     }
+
 
     const indexed = (await readIndex()).map(indexRowToTx);
 
