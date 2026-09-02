@@ -525,43 +525,47 @@ async function resolveOmniTxs(txids: string[]): Promise<OmniAddressTx[]> {
  * Omni tx set is small and `omni_listblockstransactions` returns a whole block
  * range in one call.
  */
+async function syncIndex(): Promise<{ scannedFrom: number; tip: number; added: number }> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const info = await rpc<{ block: number }>("omni_getinfo");
+  const tip = info.block;
+
+  const { data: last } = await supabaseAdmin
+    .from("omni_tx_index")
+    .select("block")
+    .order("block", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  // Re-scan a small overlap so reorgs / late blocks are picked up.
+  const from = last?.block ? Math.max(1, last.block - 6) : 1;
+
+  const txids = await rpc<string[]>("omni_listblockstransactions", [from, tip]);
+
+  const { data: known } = await supabaseAdmin
+    .from("omni_tx_index")
+    .select("txid")
+    .gte("block", from);
+  const knownSet = new Set((known ?? []).map((r) => r.txid));
+  const missing = txids.filter((id) => !knownSet.has(id));
+
+  if (missing.length === 0) return { scannedFrom: from, tip, added: 0 };
+
+  const resolved = await resolveOmniTxs(missing);
+  if (resolved.length > 0) {
+    const { error } = await supabaseAdmin
+      .from("omni_tx_index")
+      .upsert(resolved.map(txToIndexRow), { onConflict: "txid" });
+    if (error) throw new Error(`omni_tx_index upsert: ${error.message}`);
+  }
+  return { scannedFrom: from, tip, added: resolved.length };
+}
+
 export const syncOmniTxIndex = createServerFn({ method: "POST" }).handler(
-  async (): Promise<{ scannedFrom: number; tip: number; added: number }> => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    const info = await rpc<{ block: number }>("omni_getinfo");
-    const tip = info.block;
-
-    const { data: last } = await supabaseAdmin
-      .from("omni_tx_index")
-      .select("block")
-      .order("block", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    // Re-scan a small overlap so reorgs / late blocks are picked up.
-    const from = last?.block ? Math.max(1, last.block - 6) : 1;
-
-    const txids = await rpc<string[]>("omni_listblockstransactions", [from, tip]);
-
-    const { data: known } = await supabaseAdmin
-      .from("omni_tx_index")
-      .select("txid")
-      .gte("block", from);
-    const knownSet = new Set((known ?? []).map((r) => r.txid));
-    const missing = txids.filter((id) => !knownSet.has(id));
-
-    if (missing.length === 0) return { scannedFrom: from, tip, added: 0 };
-
-    const resolved = await resolveOmniTxs(missing);
-    if (resolved.length > 0) {
-      await supabaseAdmin
-        .from("omni_tx_index")
-        .upsert(resolved.map(txToIndexRow), { onConflict: "txid" });
-    }
-    return { scannedFrom: from, tip, added: resolved.length };
-  },
+  async (): Promise<{ scannedFrom: number; tip: number; added: number }> => syncIndex(),
 );
+
 
 export const getAddressOmniHistory = createServerFn({ method: "GET" })
   .inputValidator((d: { address: string }) =>
