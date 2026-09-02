@@ -541,16 +541,9 @@ async function syncIndex(budgetMs = 12_000): Promise<OmniSyncResult> {
   const info = await rpc<{ block: number }>("omni_getinfo");
   const tip = info.block;
 
-  const { data: last } = await supabaseAdmin
-    .from("omni_tx_index")
-    .select("block")
-    .order("block", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  // Re-scan a small overlap so reorgs / late blocks are picked up.
-  const from = last?.block ? Math.max(1, last.block - 6) : 1;
-
+  // The chain-wide Omni tx set is small, so always diff the full range against
+  // what we already have — no watermark to get stuck behind during backfill.
+  const from = 1;
   const txids = await rpc<string[]>("omni_listblockstransactions", [from, tip]);
 
   const known = new Set<string>();
@@ -567,6 +560,8 @@ async function syncIndex(budgetMs = 12_000): Promise<OmniSyncResult> {
   // Newest blocks first so recent activity shows up on the first pass.
   const missing = txids.filter((id) => !known.has(id)).reverse();
   if (missing.length === 0) return { scannedFrom: from, tip, added: 0, remaining: 0 };
+
+
 
   let added = 0;
   let done = 0;
