@@ -200,8 +200,15 @@ function HistoryRow({ tx, viewer }: { tx: OmniAddressTx; viewer: string }) {
         : "text-foreground";
 
   const when = tx.blocktime
-    ? new Date(tx.blocktime * 1000).toISOString().slice(0, 16).replace("T", " ")
+    ? new Date(tx.blocktime * 1000).toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
     : "unconfirmed";
+
 
   const counterparty =
     direction === "out" ? tx.referenceaddress : direction === "in" ? tx.sendingaddress : null;

@@ -447,87 +447,170 @@ export type OmniAddressTx = {
   block?: number;
 };
 
+type OmniIndexRow = {
+  txid: string;
+  block: number | null;
+  blocktime: number | null;
+  positioninblock: number | null;
+  type: string;
+  type_int: number | null;
+  propertyid: number | null;
+  propertyname: string | null;
+  divisible: boolean | null;
+  amount: string | null;
+  sendingaddress: string | null;
+  referenceaddress: string | null;
+  valid: boolean | null;
+};
+
+function indexRowToTx(r: OmniIndexRow): OmniAddressTx {
+  return {
+    txid: r.txid,
+    type: r.type,
+    type_int: r.type_int ?? undefined,
+    propertyid: r.propertyid ?? undefined,
+    propertyname: r.propertyname ?? undefined,
+    divisible: r.divisible ?? undefined,
+    amount: r.amount ?? undefined,
+    sendingaddress: r.sendingaddress ?? undefined,
+    referenceaddress: r.referenceaddress ?? undefined,
+    valid: r.valid ?? undefined,
+    blocktime: r.blocktime ?? undefined,
+    block: r.block ?? undefined,
+  };
+}
+
+function txToIndexRow(tx: OmniAddressTx) {
+  return {
+    txid: tx.txid,
+    block: tx.block ?? null,
+    blocktime: tx.blocktime ?? null,
+    positioninblock: null,
+    type: tx.type ?? "",
+    type_int: tx.type_int ?? null,
+    propertyid: tx.propertyid ?? null,
+    propertyname: tx.propertyname ?? null,
+    divisible: tx.divisible ?? null,
+    amount: tx.amount ?? null,
+    sendingaddress: tx.sendingaddress ?? null,
+    referenceaddress: tx.referenceaddress ?? null,
+    valid: tx.valid ?? null,
+    indexed_at: new Date().toISOString(),
+  };
+}
+
+async function resolveOmniTxs(txids: string[]): Promise<OmniAddressTx[]> {
+  const out: OmniAddressTx[] = [];
+  const CHUNK = 12;
+  for (let i = 0; i < txids.length; i += CHUNK) {
+    const resolved = await Promise.all(
+      txids.slice(i, i + CHUNK).map(async (txid) => {
+        try {
+          return await omniTx<OmniAddressTx>(txid);
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const tx of resolved) if (tx && tx.txid && tx.type) out.push(tx);
+  }
+  return out;
+}
+
+/**
+ * Incrementally indexes Omni Layer transactions into `omni_tx_index`.
+ *
+ * The node only tracks per-address Omni history for wallet addresses and the
+ * mempool indexer paginates poorly, so we keep our own index: the chain-wide
+ * Omni tx set is small and `omni_listblockstransactions` returns a whole block
+ * range in one call.
+ */
+export const syncOmniTxIndex = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ scannedFrom: number; tip: number; added: number }> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const info = await rpc<{ block: number }>("omni_getinfo");
+    const tip = info.block;
+
+    const { data: last } = await supabaseAdmin
+      .from("omni_tx_index")
+      .select("block")
+      .order("block", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    // Re-scan a small overlap so reorgs / late blocks are picked up.
+    const from = last?.block ? Math.max(1, last.block - 6) : 1;
+
+    const txids = await rpc<string[]>("omni_listblockstransactions", [from, tip]);
+
+    const { data: known } = await supabaseAdmin
+      .from("omni_tx_index")
+      .select("txid")
+      .gte("block", from);
+    const knownSet = new Set((known ?? []).map((r) => r.txid));
+    const missing = txids.filter((id) => !knownSet.has(id));
+
+    if (missing.length === 0) return { scannedFrom: from, tip, added: 0 };
+
+    const resolved = await resolveOmniTxs(missing);
+    if (resolved.length > 0) {
+      await supabaseAdmin
+        .from("omni_tx_index")
+        .upsert(resolved.map(txToIndexRow), { onConflict: "txid" });
+    }
+    return { scannedFrom: from, tip, added: resolved.length };
+  },
+);
+
 export const getAddressOmniHistory = createServerFn({ method: "GET" })
   .inputValidator((d: { address: string }) =>
     z.object({ address: z.string().min(26).max(64) }).parse(d),
   )
   .handler(async ({ data }): Promise<OmniAddressTx[]> => {
-    const sortNewestFirst = (txs: OmniAddressTx[]) =>
-      txs.sort((a, b) => {
-        const at = a.blocktime ?? Number.MAX_SAFE_INTEGER;
-        const bt = b.blocktime ?? Number.MAX_SAFE_INTEGER;
-        if (bt !== at) return bt - at;
-        return (b.block ?? 0) - (a.block ?? 0);
-      });
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const addr = data.address;
 
-    // 1) Fast path: node wallet knows the address.
+    const readIndex = async () => {
+      const { data: rows } = await supabaseAdmin
+        .from("omni_tx_index")
+        .select("*")
+        .or(`sendingaddress.eq.${addr},referenceaddress.eq.${addr}`)
+        .order("block", { ascending: false })
+        .limit(500);
+      return (rows ?? []) as OmniIndexRow[];
+    };
+
+    // Keep the index warm: fills a cold index and picks up new blocks.
     try {
-      const pageSize = 1000;
-      const txs: OmniAddressTx[] = [];
-      let skip = 0;
-      while (true) {
-        const page = await rpc<OmniAddressTx[]>(
-          "omni_listtransactions",
-          [data.address, pageSize, skip],
-          { wallet: "watch" },
-        );
-        txs.push(...page);
-        if (page.length < pageSize) break;
-        skip += page.length;
-      }
-      const valid = txs.filter((tx) => Boolean(tx.txid && tx.type));
-      if (valid.length > 0) return sortNewestFirst(valid);
+      await syncOmniTxIndex();
     } catch {
-      // fall through to the indexer path
+      /* serve whatever is already indexed */
     }
 
-    // 2) Fallback: the node only tracks Omni history for wallet addresses, so
-    // pull this address's transactions from the mempool indexer and ask the
-    // node which of them are Omni Layer transactions.
-    const txids: string[] = [];
+    const indexed = (await readIndex()).map(indexRowToTx);
+
+    // Unconfirmed activity isn't in any block yet — pull it straight from the node.
+    let pending: OmniAddressTx[] = [];
     try {
-      const pending = await esplora<Array<{ txid: string }>>(
-        `/address/${data.address}/txs/mempool`,
-      );
-      txids.push(...pending.map((t) => t.txid));
-    } catch {
-      /* ignore */
-    }
-    try {
-      const confirmed = await esplora<Array<{ txid: string }>>(
-        `/address/${data.address}/txs`,
-      );
-      for (const t of confirmed) {
-        if (!txids.includes(t.txid)) txids.push(t.txid);
-      }
+      const mempool = await rpc<OmniAddressTx[]>("omni_listpendingtransactions", [addr]);
+      pending = (mempool ?? []).filter((tx) => tx && tx.txid && tx.type);
     } catch {
       /* ignore */
     }
 
-    try {
+    const seen = new Set(indexed.map((t) => t.txid));
+    const all = [...pending.filter((t) => !seen.has(t.txid)), ...indexed];
 
-
-      const out: OmniAddressTx[] = [];
-      const CHUNK = 8;
-      for (let i = 0; i < txids.length; i += CHUNK) {
-        const resolved = await Promise.all(
-          txids.slice(i, i + CHUNK).map(async (txid) => {
-            try {
-              return await omniTx<OmniAddressTx>(txid);
-            } catch {
-              return null;
-            }
-          }),
-        );
-        for (const tx of resolved) {
-          if (tx && tx.txid && tx.type) out.push(tx);
-        }
-      }
-      return sortNewestFirst(out);
-    } catch {
-      return [];
-    }
+    return all.sort((a, b) => {
+      const at = a.blocktime ?? Number.MAX_SAFE_INTEGER;
+      const bt = b.blocktime ?? Number.MAX_SAFE_INTEGER;
+      if (bt !== at) return bt - at;
+      return (b.block ?? Number.MAX_SAFE_INTEGER) - (a.block ?? Number.MAX_SAFE_INTEGER);
+    });
   });
+
+
 
 
 

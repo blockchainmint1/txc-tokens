@@ -14,6 +14,57 @@ export type Database = {
   }
   public: {
     Tables: {
+      omni_tx_index: {
+        Row: {
+          amount: string | null
+          block: number | null
+          blocktime: number | null
+          divisible: boolean | null
+          indexed_at: string
+          positioninblock: number | null
+          propertyid: number | null
+          propertyname: string | null
+          referenceaddress: string | null
+          sendingaddress: string | null
+          txid: string
+          type: string
+          type_int: number | null
+          valid: boolean | null
+        }
+        Insert: {
+          amount?: string | null
+          block?: number | null
+          blocktime?: number | null
+          divisible?: boolean | null
+          indexed_at?: string
+          positioninblock?: number | null
+          propertyid?: number | null
+          propertyname?: string | null
+          referenceaddress?: string | null
+          sendingaddress?: string | null
+          txid: string
+          type?: string
+          type_int?: number | null
+          valid?: boolean | null
+        }
+        Update: {
+          amount?: string | null
+          block?: number | null
+          blocktime?: number | null
+          divisible?: boolean | null
+          indexed_at?: string
+          positioninblock?: number | null
+          propertyid?: number | null
+          propertyname?: string | null
+          referenceaddress?: string | null
+          sendingaddress?: string | null
+          txid?: string
+          type?: string
+          type_int?: number | null
+          valid?: boolean | null
+        }
+        Relationships: []
+      }
       token_cache: {
         Row: {
           cached_at: string
