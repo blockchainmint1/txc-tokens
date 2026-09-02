@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { Layout } from "@/components/site/Layout";
@@ -7,9 +8,11 @@ import { Hash, Tag } from "@/components/site/Mono";
 import {
   getAddressBalances,
   getAddressOmniHistory,
+  syncOmniTxIndex,
   type OmniAddressTx,
 } from "@/lib/omni.functions";
 import { isLikelyTxcAddress } from "@/lib/address";
+
 
 const MEMPOOL = "https://mempool.texitcoin.org";
 
@@ -141,11 +144,30 @@ function AddressPage() {
 }
 
 function AddressHistory({ addr }: { addr: string }) {
+  const queryClient = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ["addr-history", addr],
     queryFn: () => getAddressOmniHistory({ data: { address: addr } }),
     staleTime: 15_000,
   });
+
+  // A cold index backfills in time-budgeted passes; keep going until it's done,
+  // refreshing the list after each pass.
+  const [backfilling, setBackfilling] = useState(false);
+  useQuery({
+    queryKey: ["omni-index-sync", addr],
+    enabled: !isLoading,
+    refetchInterval: backfilling ? 1_000 : false,
+    queryFn: async () => {
+      const res = await syncOmniTxIndex();
+      setBackfilling(res.remaining > 0);
+      if (res.added > 0) {
+        await queryClient.invalidateQueries({ queryKey: ["addr-history", addr] });
+      }
+      return res;
+    },
+  });
+
 
   return (
     <div className="rounded-md border border-border bg-card/40 p-4">
@@ -200,8 +222,15 @@ function HistoryRow({ tx, viewer }: { tx: OmniAddressTx; viewer: string }) {
         : "text-foreground";
 
   const when = tx.blocktime
-    ? new Date(tx.blocktime * 1000).toISOString().slice(0, 16).replace("T", " ")
+    ? new Date(tx.blocktime * 1000).toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
     : "unconfirmed";
+
 
   const counterparty =
     direction === "out" ? tx.referenceaddress : direction === "in" ? tx.sendingaddress : null;
