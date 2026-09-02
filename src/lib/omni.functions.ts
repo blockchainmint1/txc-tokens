@@ -517,15 +517,25 @@ async function resolveOmniTxs(txids: string[]): Promise<OmniAddressTx[]> {
   return out;
 }
 
+export type OmniSyncResult = {
+  scannedFrom: number;
+  tip: number;
+  added: number;
+  remaining: number;
+  error?: string;
+};
+
 /**
  * Incrementally indexes Omni Layer transactions into `omni_tx_index`.
  *
  * The node only tracks per-address Omni history for wallet addresses and the
  * mempool indexer paginates poorly, so we keep our own index: the chain-wide
  * Omni tx set is small and `omni_listblockstransactions` returns a whole block
- * range in one call.
+ * range in one call. Work is time-budgeted and committed batch-by-batch so a
+ * cold index backfills across several calls instead of timing out.
  */
-async function syncIndex(): Promise<{ scannedFrom: number; tip: number; added: number }> {
+async function syncIndex(budgetMs = 12_000): Promise<OmniSyncResult> {
+  const started = Date.now();
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
   const info = await rpc<{ block: number }>("omni_getinfo");
@@ -543,28 +553,53 @@ async function syncIndex(): Promise<{ scannedFrom: number; tip: number; added: n
 
   const txids = await rpc<string[]>("omni_listblockstransactions", [from, tip]);
 
-  const { data: known } = await supabaseAdmin
-    .from("omni_tx_index")
-    .select("txid")
-    .gte("block", from);
-  const knownSet = new Set((known ?? []).map((r) => r.txid));
-  const missing = txids.filter((id) => !knownSet.has(id));
-
-  if (missing.length === 0) return { scannedFrom: from, tip, added: 0 };
-
-  const resolved = await resolveOmniTxs(missing);
-  if (resolved.length > 0) {
-    const { error } = await supabaseAdmin
+  const known = new Set<string>();
+  const PAGE = 1000;
+  for (let offset = 0; ; offset += PAGE) {
+    const { data: page } = await supabaseAdmin
       .from("omni_tx_index")
-      .upsert(resolved.map(txToIndexRow), { onConflict: "txid" });
-    if (error) throw new Error(`omni_tx_index upsert: ${error.message}`);
+      .select("txid")
+      .range(offset, offset + PAGE - 1);
+    for (const r of page ?? []) known.add(r.txid);
+    if (!page || page.length < PAGE) break;
   }
-  return { scannedFrom: from, tip, added: resolved.length };
+
+  // Newest blocks first so recent activity shows up on the first pass.
+  const missing = txids.filter((id) => !known.has(id)).reverse();
+  if (missing.length === 0) return { scannedFrom: from, tip, added: 0, remaining: 0 };
+
+  let added = 0;
+  let done = 0;
+  const BATCH = 24;
+  for (let i = 0; i < missing.length; i += BATCH) {
+    const batch = missing.slice(i, i + BATCH);
+    const resolved = await resolveOmniTxs(batch);
+    if (resolved.length > 0) {
+      const { error } = await supabaseAdmin
+        .from("omni_tx_index")
+        .upsert(resolved.map(txToIndexRow), { onConflict: "txid" });
+      if (error) {
+        return {
+          scannedFrom: from,
+          tip,
+          added,
+          remaining: missing.length - done,
+          error: `omni_tx_index upsert: ${error.message}`,
+        };
+      }
+      added += resolved.length;
+    }
+    done += batch.length;
+    if (Date.now() - started > budgetMs) break;
+  }
+
+  return { scannedFrom: from, tip, added, remaining: missing.length - done };
 }
 
 export const syncOmniTxIndex = createServerFn({ method: "POST" }).handler(
-  async (): Promise<{ scannedFrom: number; tip: number; added: number }> => syncIndex(),
+  async (): Promise<OmniSyncResult> => syncIndex(),
 );
+
 
 
 export const getAddressOmniHistory = createServerFn({ method: "GET" })
