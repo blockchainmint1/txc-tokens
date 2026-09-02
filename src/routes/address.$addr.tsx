@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { Layout } from "@/components/site/Layout";
@@ -7,9 +8,11 @@ import { Hash, Tag } from "@/components/site/Mono";
 import {
   getAddressBalances,
   getAddressOmniHistory,
+  syncOmniTxIndex,
   type OmniAddressTx,
 } from "@/lib/omni.functions";
 import { isLikelyTxcAddress } from "@/lib/address";
+
 
 const MEMPOOL = "https://mempool.texitcoin.org";
 
