@@ -126,6 +126,11 @@ export type BuildArgs = {
   /** If omitted, recipient = issuer address (for mint / burn). */
   recipientAddress?: string;
   feeRateSatPerVb: number;
+  /**
+   * Send To Many mode: one dust output per address (vouts 0..n-1), then one
+   * OP_RETURN per payload chunk, then change. Overrides payloadHex/recipientAddress.
+   */
+  multi?: { recipients: string[]; payloadChunksHex: string[] };
 };
 
 /**
@@ -139,6 +144,7 @@ export async function buildOmniTx({
   rawTxByTxid,
   recipientAddress,
   feeRateSatPerVb,
+  multi,
 }: BuildArgs): Promise<BuiltTx> {
   const { bitcoin, ECPair } = await loadTxDeps();
   if (utxos.length === 0) throw new Error("Issuer address has no spendable UTXOs");
@@ -151,21 +157,26 @@ export async function buildOmniTx({
   });
   if (!issuer || !issuerScript) throw new Error("Could not derive issuer P2PKH from WIF");
 
-  const recipient = recipientAddress?.trim() || issuer;
-  if (!isLikelyTxcAddress(recipient)) throw new Error("Recipient address is not a valid TXC address");
-
-  // OP_RETURN payload — "omni" magic + payload hex, nothing else prepended.
-  const opReturnData = Buffer.concat([
-    Buffer.from(OMNI_MAGIC, "ascii"),
-    Buffer.from(payloadHex, "hex"),
-  ]);
-  if (opReturnData.length > 80) {
-    throw new Error(
-      `OP_RETURN payload is ${opReturnData.length} bytes (max 80). Shorten the memo / grant data.`,
-    );
+  const recipients = multi
+    ? multi.recipients.map((r) => r.trim())
+    : [recipientAddress?.trim() || issuer];
+  for (const r of recipients) {
+    if (!isLikelyTxcAddress(r)) throw new Error(`Recipient ${r} is not a valid TXC address`);
   }
-  const opReturnScript = bitcoin.payments.embed({ data: [opReturnData] }).output;
-  if (!opReturnScript) throw new Error("Failed to build OP_RETURN script");
+
+  // OP_RETURN payload(s) — "omni" magic + payload hex, nothing else prepended.
+  const chunks = multi ? multi.payloadChunksHex : [payloadHex];
+  const opReturnScripts = chunks.map((c) => {
+    const data = Buffer.concat([Buffer.from(OMNI_MAGIC, "ascii"), Buffer.from(c, "hex")]);
+    if (data.length > 80) {
+      throw new Error(
+        `OP_RETURN payload is ${data.length} bytes (max 80). Shorten the memo / grant data.`,
+      );
+    }
+    const script = bitcoin.payments.embed({ data: [data] }).output;
+    if (!script) throw new Error("Failed to build OP_RETURN script");
+    return { script, bytes: data.length };
+  });
 
   // Sort UTXOs: confirmed first, largest first within each group (greedy).
   const sorted = [...utxos].sort((a, b) => {
@@ -175,12 +186,11 @@ export async function buildOmniTx({
     return b.value - a.value;
   });
 
-  // Iteratively add inputs until we cover dust + fee.
-  // Rough vsize estimate for P2PKH: 10 (overhead) + 148 per input + 34 per output.
-  // Two P2PKH outputs (dust + change) + one OP_RETURN (~10 + payload bytes).
-  const opReturnVbytes = 10 + Math.ceil(opReturnData.length);
-  const baseVbytes = 10 + 34 * 2 + opReturnVbytes;
-  let chosen: EsploraUtxo[] = [];
+  // Rough vsize for P2PKH: 10 overhead + 148/input + 34/P2PKH output + OP_RETURNs.
+  const dustTotal = TXC_DUST_SATS * recipients.length;
+  const opReturnVbytes = opReturnScripts.reduce((s, o) => s + 12 + o.bytes, 0);
+  const baseVbytes = 10 + 34 * (recipients.length + 1) + opReturnVbytes;
+  const chosen: EsploraUtxo[] = [];
   let inputSats = 0;
   let feeSats = 0;
   let needed = 0;
@@ -189,15 +199,15 @@ export async function buildOmniTx({
     inputSats += u.value;
     const vbytes = baseVbytes + 148 * chosen.length;
     feeSats = Math.ceil(vbytes * feeRateSatPerVb);
-    needed = TXC_DUST_SATS + feeSats;
+    needed = dustTotal + feeSats;
     if (inputSats >= needed) break;
   }
   if (inputSats < needed) {
     throw new Error(
-      `Not enough funds. Need ${needed} sats (dust ${TXC_DUST_SATS} + fee ${feeSats}); have ${inputSats}.`,
+      `Not enough funds. Need ${needed} sats (dust ${dustTotal} + fee ${feeSats}); have ${inputSats}.`,
     );
   }
-  const changeSats = inputSats - TXC_DUST_SATS - feeSats;
+  const changeSats = inputSats - dustTotal - feeSats;
 
   const psbt = new bitcoin.Psbt({ network: TXC });
   for (const u of chosen) {
@@ -209,8 +219,14 @@ export async function buildOmniTx({
       nonWitnessUtxo: Buffer.from(rawHex, "hex"),
     });
   }
-  psbt.addOutput({ script: opReturnScript, value: 0 });
-  psbt.addOutput({ address: recipient, value: TXC_DUST_SATS });
+  if (multi) {
+    // Receivers are referenced by output index, so dust comes first.
+    for (const r of recipients) psbt.addOutput({ address: r, value: TXC_DUST_SATS });
+    for (const o of opReturnScripts) psbt.addOutput({ script: o.script, value: 0 });
+  } else {
+    psbt.addOutput({ script: opReturnScripts[0].script, value: 0 });
+    psbt.addOutput({ address: recipients[0], value: TXC_DUST_SATS });
+  }
   // If change is below dust, fold it into the fee (avoids a "dust change" reject).
   if (changeSats >= TXC_DUST_SATS) {
     psbt.addOutput({ address: issuer, value: changeSats });
@@ -218,8 +234,6 @@ export async function buildOmniTx({
     feeSats += changeSats;
   }
 
-  // bitcoinjs-lib expects a Signer with sign(hash) → Buffer. ECPair v3 provides that.
-  // The signer's publicKey is a Uint8Array; coerce to Buffer for libs that expect it.
   const signer = {
     publicKey: pubkey,
     sign: (hash: Uint8Array) => Buffer.from(keyPair.sign(hash)),
