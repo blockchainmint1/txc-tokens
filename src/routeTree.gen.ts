@@ -9,41 +9,21 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as BurnRouteImport } from './routes/burn'
-import { Route as CreateRouteImport } from './routes/create'
-import { Route as MintRouteImport } from './routes/mint'
-import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as SendRouteImport } from './routes/send'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as AddressAddrRouteImport } from './routes/address.$addr'
+import { Route as SendRouteImport } from './routes/send'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as MintRouteImport } from './routes/mint'
+import { Route as CreateRouteImport } from './routes/create'
+import { Route as BurnRouteImport } from './routes/burn'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as TokenIdRouteImport } from './routes/token.$id'
-import { Route as TokenIdBurnRouteImport } from './routes/token.$id.burn'
+import { Route as AddressAddrRouteImport } from './routes/address.$addr'
 import { Route as TokenIdMintRouteImport } from './routes/token.$id.mint'
+import { Route as TokenIdBurnRouteImport } from './routes/token.$id.burn'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BurnRoute = BurnRouteImport.update({
-  id: '/burn',
-  path: '/burn',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CreateRoute = CreateRouteImport.update({
-  id: '/create',
-  path: '/create',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MintRoute = MintRouteImport.update({
-  id: '/mint',
-  path: '/mint',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SendRoute = SendRouteImport.update({
@@ -51,14 +31,29 @@ const SendRoute = SendRouteImport.update({
   path: '/send',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AddressAddrRoute = AddressAddrRouteImport.update({
-  id: '/address/$addr',
-  path: '/address/$addr',
+const MintRoute = MintRouteImport.update({
+  id: '/mint',
+  path: '/mint',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreateRoute = CreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BurnRoute = BurnRouteImport.update({
+  id: '/burn',
+  path: '/burn',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TokenIdRoute = TokenIdRouteImport.update({
@@ -66,14 +61,19 @@ const TokenIdRoute = TokenIdRouteImport.update({
   path: '/token/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TokenIdBurnRoute = TokenIdBurnRouteImport.update({
-  id: '/burn',
-  path: '/burn',
-  getParentRoute: () => TokenIdRoute,
+const AddressAddrRoute = AddressAddrRouteImport.update({
+  id: '/address/$addr',
+  path: '/address/$addr',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const TokenIdMintRoute = TokenIdMintRouteImport.update({
   id: '/mint',
   path: '/mint',
+  getParentRoute: () => TokenIdRoute,
+} as any)
+const TokenIdBurnRoute = TokenIdBurnRouteImport.update({
+  id: '/burn',
+  path: '/burn',
   getParentRoute: () => TokenIdRoute,
 } as any)
 
@@ -173,39 +173,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/burn': {
-      id: '/burn'
-      path: '/burn'
-      fullPath: '/burn'
-      preLoaderRoute: typeof BurnRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/create': {
-      id: '/create'
-      path: '/create'
-      fullPath: '/create'
-      preLoaderRoute: typeof CreateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/mint': {
-      id: '/mint'
-      path: '/mint'
-      fullPath: '/mint'
-      preLoaderRoute: typeof MintRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/send': {
@@ -215,18 +187,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SendRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/address/$addr': {
-      id: '/address/$addr'
-      path: '/address/$addr'
-      fullPath: '/address/$addr'
-      preLoaderRoute: typeof AddressAddrRouteImport
+    '/mint': {
+      id: '/mint'
+      path: '/mint'
+      fullPath: '/mint'
+      preLoaderRoute: typeof MintRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/create': {
+      id: '/create'
+      path: '/create'
+      fullPath: '/create'
+      preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/burn': {
+      id: '/burn'
+      path: '/burn'
+      fullPath: '/burn'
+      preLoaderRoute: typeof BurnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/token/$id': {
@@ -236,18 +229,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TokenIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/token/$id/burn': {
-      id: '/token/$id/burn'
-      path: '/burn'
-      fullPath: '/token/$id/burn'
-      preLoaderRoute: typeof TokenIdBurnRouteImport
-      parentRoute: typeof TokenIdRoute
+    '/address/$addr': {
+      id: '/address/$addr'
+      path: '/address/$addr'
+      fullPath: '/address/$addr'
+      preLoaderRoute: typeof AddressAddrRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/token/$id/mint': {
       id: '/token/$id/mint'
       path: '/mint'
       fullPath: '/token/$id/mint'
       preLoaderRoute: typeof TokenIdMintRouteImport
+      parentRoute: typeof TokenIdRoute
+    }
+    '/token/$id/burn': {
+      id: '/token/$id/burn'
+      path: '/burn'
+      fullPath: '/token/$id/burn'
+      preLoaderRoute: typeof TokenIdBurnRouteImport
       parentRoute: typeof TokenIdRoute
     }
   }
