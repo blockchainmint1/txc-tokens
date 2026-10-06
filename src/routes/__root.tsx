@@ -38,7 +38,6 @@ function NotFoundComponent() {
 
 function ErrorComponent({ error: rawError, reset }: { error: unknown; reset: () => void }) {
   const error = rawError instanceof Error ? rawError : new Error(String(rawError));
-  void 0; (() => {})( {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
