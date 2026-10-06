@@ -24,6 +24,8 @@ type Status =
 export type SignAndBroadcastProps = {
   /** Builds the OP_RETURN payload for this action. Throws on validation errors. */
   buildPayload: () => Promise<string>;
+  /** Send To Many mode: one dust output per recipient + chained payload chunks. */
+  multi?: { recipients: string[]; buildChunks: () => string[] };
   /** Recipient for the dust output. Defaults to the issuer address (mint/burn). */
   recipient?: string;
   /** If set, the derived address from the pasted WIF must equal this address. */
@@ -42,6 +44,7 @@ export function SignAndBroadcast({
   actionLabel,
   onBroadcast,
   disabled,
+  multi,
 }: SignAndBroadcastProps) {
   const [wif, setWif] = useState("");
   const [derivedAddress, setDerivedAddress] = useState<string | null>(null);
@@ -100,13 +103,13 @@ export function SignAndBroadcast({
         throw new Error(`This WIF belongs to ${issuer}, not the token issuer (${requireAddress}).`);
       }
       const [payloadHex, utxos, feeRate] = await Promise.all([
-        buildPayload(),
+        multi ? Promise.resolve("") : buildPayload(),
         getUtxos({ data: { address: issuer } }),
         getFeeRate(),
       ]);
       if (utxos.length === 0) {
         throw new Error(
-          `Address ${issuer} has no UTXOs. Send some TXC there first to pay for fees + dust output.`,
+          `Address ${issuer} has no UTXOs. Send some TXC there first to pay for fees + dust outputs.`,
         );
       }
       // Fetch raw hex for each input (needed for nonWitnessUtxo).
@@ -123,6 +126,9 @@ export function SignAndBroadcast({
         rawTxByTxid,
         recipientAddress: recipient,
         feeRateSatPerVb: feeRate,
+        multi: multi
+          ? { recipients: multi.recipients, payloadChunksHex: multi.buildChunks() }
+          : undefined,
       });
 
       setStatus({ kind: "broadcasting" });
