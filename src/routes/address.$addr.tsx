@@ -39,7 +39,7 @@ export const Route = createFileRoute("/address/$addr")({
   errorComponent: ({ error }) => (
     <Layout>
       <div className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-        {error.message}
+        {error instanceof Error ? error.message : String(error)}
       </div>
     </Layout>
   ),
