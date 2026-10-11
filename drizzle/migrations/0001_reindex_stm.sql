@@ -1,0 +1,1 @@
+UPDATE public.omni_tx_index SET receiver_addresses = NULL WHERE type_int = 7;
