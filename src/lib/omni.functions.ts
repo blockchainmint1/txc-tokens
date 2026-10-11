@@ -445,9 +445,13 @@ export type OmniAddressTx = {
   confirmations?: number;
   blocktime?: number;
   block?: number;
+  /** Send To Many (type 7): every receiver and its amount. */
+  receivers?: { address: string; amount: string }[];
 };
 
 type OmniIndexRow = {
+  receivers?: unknown;
+  receiver_addresses?: string[] | null;
   txid: string;
   block: number | null;
   blocktime: number | null;
@@ -477,6 +481,9 @@ function indexRowToTx(r: OmniIndexRow): OmniAddressTx {
     valid: r.valid ?? undefined,
     blocktime: r.blocktime ?? undefined,
     block: r.block ?? undefined,
+    receivers: Array.isArray(r.receivers)
+      ? (r.receivers as { address: string; amount: string }[])
+      : undefined,
   };
 }
 
@@ -495,8 +502,56 @@ function txToIndexRow(tx: OmniAddressTx) {
     sendingaddress: tx.sendingaddress ?? null,
     referenceaddress: tx.referenceaddress ?? null,
     valid: tx.valid ?? null,
+    receivers: tx.receivers ?? null,
+    receiver_addresses: tx.receivers ? tx.receivers.map((r) => r.address) : null,
     indexed_at: new Date().toISOString(),
   };
+}
+
+type RawVout = { n: number; scriptPubKey: { hex: string; address?: string; addresses?: string[] } };
+
+/** Decode the receiver list of an Omni Send To Many (type 7) tx from its outputs. */
+async function decodeSendToManyReceivers(
+  txid: string,
+  divisible: boolean,
+): Promise<{ address: string; amount: string }[]> {
+  const raw = await rpc<{ vout: RawVout[] }>("getrawtransaction", [txid, true]);
+  const vouts = [...raw.vout].sort((a, b) => a.n - b.n);
+  let packet = "";
+  for (const v of vouts) {
+    const h = v.scriptPubKey.hex;
+    if (!h.startsWith("6a")) continue;
+    let i = 2;
+    const op = parseInt(h.slice(i, i + 2), 16);
+    i += 2;
+    if (op === 0x4c) i += 2; // PUSHDATA1 length byte
+    else if (op === 0x4d) i += 4;
+    const data = h.slice(i);
+    if (data.startsWith("6f6d6e69")) packet += data.slice(8);
+  }
+  // version(2) type(2) property(4) count(1) then count × [vout(1) amount(8)]
+  const n = parseInt(packet.slice(16, 18), 16);
+  const out: { address: string; amount: string }[] = [];
+  for (let k = 0; k < n; k++) {
+    const off = 18 + k * 18;
+    const idx = parseInt(packet.slice(off, off + 2), 16);
+    const units = BigInt("0x" + packet.slice(off + 2, off + 18));
+    const v = vouts.find((o) => o.n === idx);
+    const address = v?.scriptPubKey.address ?? v?.scriptPubKey.addresses?.[0];
+    if (!address) continue;
+    const s = units.toString().padStart(9, "0");
+    out.push({ address, amount: divisible ? `${s.slice(0, -8)}.${s.slice(-8)}` : units.toString() });
+  }
+  return out;
+}
+
+async function withReceivers(tx: OmniAddressTx): Promise<OmniAddressTx> {
+  if (tx.type_int !== 7) return tx;
+  let divisible = tx.divisible;
+  if (divisible === undefined && tx.propertyid) {
+    divisible = (await rpc<{ divisible: boolean }>("omni_getproperty", [tx.propertyid])).divisible;
+  }
+  return { ...tx, divisible, receivers: await decodeSendToManyReceivers(tx.txid, divisible ?? true) };
 }
 
 async function resolveOmniTxs(txids: string[]): Promise<OmniAddressTx[]> {
@@ -506,7 +561,7 @@ async function resolveOmniTxs(txids: string[]): Promise<OmniAddressTx[]> {
     const resolved = await Promise.all(
       txids.slice(i, i + CHUNK).map(async (txid) => {
         try {
-          return await omniTx<OmniAddressTx>(txid);
+          return await withReceivers(await omniTx<OmniAddressTx>(txid));
         } catch {
           return null;
         }
@@ -556,6 +611,14 @@ async function syncIndex(budgetMs = 12_000): Promise<OmniSyncResult> {
     for (const r of page ?? []) known.add(r.txid);
     if (!page || page.length < PAGE) break;
   }
+
+  // Send To Many rows indexed before receiver decoding existed get redone.
+  const { data: stale } = await supabaseAdmin
+    .from("omni_tx_index")
+    .select("txid")
+    .eq("type_int", 7)
+    .is("receiver_addresses", null);
+  for (const r of stale ?? []) known.delete(r.txid);
 
   // Newest blocks first so recent activity shows up on the first pass.
   const missing = txids.filter((id) => !known.has(id)).reverse();
@@ -613,7 +676,9 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
       const { data: rows } = await supabaseAdmin
         .from("omni_tx_index")
         .select("*")
-        .or(`sendingaddress.eq.${addr},referenceaddress.eq.${addr}`)
+        .or(
+          `sendingaddress.eq.${addr},referenceaddress.eq.${addr},receiver_addresses.cs.{${addr}}`,
+        )
         .order("block", { ascending: false })
         .limit(500);
       return (rows ?? []) as OmniIndexRow[];
@@ -628,7 +693,13 @@ export const getAddressOmniHistory = createServerFn({ method: "GET" })
 
 
 
-    const indexed = (await readIndex()).map(indexRowToTx);
+    // For a multisend received by this address, show this address's share.
+    const indexed = (await readIndex()).map(indexRowToTx).map((tx) => {
+      const mine = tx.receivers?.find((r) => r.address === addr);
+      return mine && tx.sendingaddress !== addr
+        ? { ...tx, referenceaddress: addr, amount: mine.amount }
+        : tx;
+    });
 
     // Unconfirmed activity isn't in any block yet — pull it straight from the node.
     let pending: OmniAddressTx[] = [];
