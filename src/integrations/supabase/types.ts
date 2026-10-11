@@ -24,6 +24,8 @@ export type Database = {
           positioninblock: number | null
           propertyid: number | null
           propertyname: string | null
+          receiver_addresses: string[] | null
+          receivers: Json | null
           referenceaddress: string | null
           sendingaddress: string | null
           txid: string
@@ -40,6 +42,8 @@ export type Database = {
           positioninblock?: number | null
           propertyid?: number | null
           propertyname?: string | null
+          receiver_addresses?: string[] | null
+          receivers?: Json | null
           referenceaddress?: string | null
           sendingaddress?: string | null
           txid: string
@@ -56,6 +60,8 @@ export type Database = {
           positioninblock?: number | null
           propertyid?: number | null
           propertyname?: string | null
+          receiver_addresses?: string[] | null
+          receivers?: Json | null
           referenceaddress?: string | null
           sendingaddress?: string | null
           txid?: string

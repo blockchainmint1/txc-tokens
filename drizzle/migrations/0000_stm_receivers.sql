@@ -1,0 +1,2 @@
+ALTER TABLE public.omni_tx_index ADD COLUMN IF NOT EXISTS receivers jsonb, ADD COLUMN IF NOT EXISTS receiver_addresses text[];
+CREATE INDEX IF NOT EXISTS omni_tx_index_receivers_gin ON public.omni_tx_index USING gin (receiver_addresses);
