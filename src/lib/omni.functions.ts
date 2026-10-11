@@ -514,7 +514,7 @@ type RawVout = { n: number; scriptPubKey: { hex: string; address?: string; addre
 async function decodeSendToManyReceivers(
   txid: string,
   divisible: boolean,
-): Promise<{ address: string; amount: string }[]> {
+): Promise<{ propertyid: number; receivers: { address: string; amount: string }[] }> {
   const raw = await rpc<{ vout: RawVout[] }>("getrawtransaction", [txid, true]);
   const vouts = [...raw.vout].sort((a, b) => a.n - b.n);
   let packet = "";
@@ -542,16 +542,25 @@ async function decodeSendToManyReceivers(
     const s = units.toString().padStart(9, "0");
     out.push({ address, amount: divisible ? `${s.slice(0, -8)}.${s.slice(-8)}` : units.toString() });
   }
-  return out;
+  return { propertyid: parseInt(packet.slice(8, 16), 16), receivers: out };
 }
 
 async function withReceivers(tx: OmniAddressTx): Promise<OmniAddressTx> {
   if (tx.type_int !== 7) return tx;
-  let divisible = tx.divisible;
-  if (divisible === undefined && tx.propertyid) {
-    divisible = (await rpc<{ divisible: boolean }>("omni_getproperty", [tx.propertyid])).divisible;
-  }
-  return { ...tx, divisible, receivers: await decodeSendToManyReceivers(tx.txid, divisible ?? true) };
+  // The node's omni_gettransaction omits property + receivers for type 7,
+  // so read them from the payload; amounts need the token's divisibility.
+  const first = await decodeSendToManyReceivers(tx.txid, true);
+  const prop = await rpc<{ name: string; divisible: boolean }>("omni_getproperty", [first.propertyid]);
+  const decoded = prop.divisible ? first : await decodeSendToManyReceivers(tx.txid, false);
+  const total = decoded.receivers.reduce((s, r) => s + Number(r.amount), 0);
+  return {
+    ...tx,
+    propertyid: first.propertyid,
+    propertyname: tx.propertyname ?? prop.name,
+    divisible: prop.divisible,
+    amount: tx.amount ?? (prop.divisible ? total.toFixed(8) : String(total)),
+    receivers: decoded.receivers,
+  };
 }
 
 async function resolveOmniTxs(txids: string[]): Promise<OmniAddressTx[]> {

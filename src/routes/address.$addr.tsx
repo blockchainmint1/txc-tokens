@@ -207,7 +207,7 @@ function AddressHistory({ addr }: { addr: string }) {
 function HistoryRow({ tx, viewer }: { tx: OmniAddressTx; viewer: string }) {
   const isSender = tx.sendingaddress === viewer;
   const direction =
-    tx.type_int === 0 // simple send
+    tx.type_int === 0 || tx.type_int === 7 // simple send / send to many
       ? isSender
         ? "out"
         : "in"
@@ -233,7 +233,11 @@ function HistoryRow({ tx, viewer }: { tx: OmniAddressTx; viewer: string }) {
 
 
   const counterparty =
-    direction === "out" ? tx.referenceaddress : direction === "in" ? tx.sendingaddress : null;
+    direction === "out"
+      ? tx.type_int === 7
+        ? null
+        : tx.referenceaddress
+      : direction === "in" ? tx.sendingaddress : null;
 
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
