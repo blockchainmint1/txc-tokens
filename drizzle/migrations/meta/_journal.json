@@ -15,6 +15,13 @@
       "when": 1791724595796,
       "tag": "0001_reindex_stm",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793993433705,
+      "tag": "0002_icon_upload_log",
+      "breakpoints": true
     }
   ]
 }
