@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      icon_upload_log: {
+        Row: {
+          cid: string | null
+          created_at: string
+          id: string
+          ip: string
+          sha256: string
+        }
+        Insert: {
+          cid?: string | null
+          created_at?: string
+          id?: string
+          ip: string
+          sha256: string
+        }
+        Update: {
+          cid?: string | null
+          created_at?: string
+          id?: string
+          ip?: string
+          sha256?: string
+        }
+        Relationships: []
+      }
       omni_tx_index: {
         Row: {
           amount: string | null

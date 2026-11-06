@@ -6,6 +6,14 @@ import { z } from "zod";
 // Esplora base URL stay out of the client bundle.
 // ---------------------------------------------------------------------------
 
+class RpcError extends Error {
+  code?: number;
+  constructor(message: string, code?: number) {
+    super(message);
+    this.code = code;
+  }
+}
+
 async function rpc<T = unknown>(
   method: string,
   params: unknown[] = [],
@@ -32,12 +40,23 @@ async function rpc<T = unknown>(
     },
     body: JSON.stringify({ jsonrpc: "1.0", id: "x", method, params }),
   });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`RPC ${method} HTTP ${res.status}: ${text.slice(0, 200)}`);
+  // Bitcoin/Omni Core answer RPC-level errors with HTTP 500 + a JSON body,
+  // so parse the body before looking at the status.
+  const text = await res.text().catch(() => "");
+  let json: { result?: T; error?: { message: string; code?: number } | null } | null = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
   }
-  const json = (await res.json()) as { result?: T; error?: { message: string } };
-  if (json.error) throw new Error(`RPC ${method}: ${json.error.message}`);
+  if (json?.error) {
+    console.error(`[rpc] ${method} error`, json.error);
+    throw new RpcError(json.error.message, json.error.code);
+  }
+  if (!res.ok || !json) {
+    console.error(`[rpc] ${method} HTTP ${res.status}`, text.slice(0, 200));
+    throw new RpcError("The TEXITcoin node is not responding right now. Please try again.");
+  }
   return json.result as T;
 }
 
@@ -230,9 +249,16 @@ function propertyToRow(p: OmniProperty) {
 }
 
 export const getToken = createServerFn({ method: "GET" })
-  .inputValidator((d: { id: number }) => z.object({ id: z.number().int().positive() }).parse(d))
+  .inputValidator((d: { id: number }) =>
+    z.object({ id: z.number().int().positive().max(4294967295) }).parse(d),
+  )
   .handler(async ({ data }): Promise<OmniProperty> => {
-    return rpc<OmniProperty>("omni_getproperty", [data.id]);
+    try {
+      return await rpc<OmniProperty>("omni_getproperty", [data.id]);
+    } catch (err) {
+      if (err instanceof RpcError && err.code === -8) throw new Error("TOKEN_NOT_FOUND");
+      throw err;
+    }
   });
 
 export const getAddressBalances = createServerFn({ method: "GET" })
@@ -299,7 +325,7 @@ export const payloadGrant = createServerFn({ method: "POST" })
       .object({
         propertyId: z.number().int().positive(),
         amount: amountSchema,
-        grantData: z.string().max(60).default(""),
+        grantData: z.string().max(59).default(""),
       })
       .parse(d),
   )
@@ -317,7 +343,7 @@ export const payloadRevoke = createServerFn({ method: "POST" })
       .object({
         propertyId: z.number().int().positive(),
         amount: amountSchema,
-        memo: z.string().max(60).default(""),
+        memo: z.string().max(59).default(""),
       })
       .parse(d),
   )
@@ -363,8 +389,9 @@ export const getTopHolders = createServerFn({ method: "GET" })
           .filter((r) => Number(r.balance) > 0 || Number(r.reserved) > 0)
           .sort((a, b) => Number(b.balance) - Number(a.balance))
           .slice(0, data.limit);
-      } catch {
-        return [];
+      } catch (err) {
+        console.error("[getTopHolders]", err);
+        throw new Error("Couldn't load holders from the node right now.");
       }
     },
   );
@@ -375,6 +402,8 @@ export type GrantEntry = {
   revoke?: string;
   block?: number;
   blocktime?: number;
+  /** True when the per-tx lookup failed — time is unknown, not "unconfirmed". */
+  lookupFailed?: boolean;
 };
 
 export type GrantsInfo = {
@@ -406,7 +435,7 @@ export const getGrants = createServerFn({ method: "GET" })
               const tx = await omniTx<{ block?: number; blocktime?: number }>(e.txid);
               return { ...e, block: tx.block, blocktime: tx.blocktime };
             } catch {
-              return e;
+              return { ...e, lookupFailed: true };
             }
           }),
         );
@@ -414,6 +443,7 @@ export const getGrants = createServerFn({ method: "GET" })
       }
 
       enriched.sort((a, b) => {
+        if (!!a.lookupFailed !== !!b.lookupFailed) return a.lookupFailed ? 1 : -1;
         const at = a.blocktime ?? Number.MAX_SAFE_INTEGER;
         const bt = b.blocktime ?? Number.MAX_SAFE_INTEGER;
         if (bt !== at) return bt - at;
@@ -423,8 +453,11 @@ export const getGrants = createServerFn({ method: "GET" })
       });
 
       return { ...info, issuances: enriched };
-    } catch {
-      return null;
+    } catch (err) {
+      // Fixed-supply tokens have no grants; anything else is a real failure.
+      if (err instanceof RpcError && /managed|not a managed|fixed/i.test(err.message)) return null;
+      console.error("[getGrants]", err);
+      throw new Error("Couldn't load the transaction history from the node right now.");
     }
   });
 

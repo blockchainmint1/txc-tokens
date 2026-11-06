@@ -18,8 +18,8 @@ import { Route as SendRouteImport } from './routes/send'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AddressAddrRouteImport } from './routes/address.$addr'
 import { Route as TokenIdRouteImport } from './routes/token.$id'
-import { Route as TokenIdBurnRouteImport } from './routes/token.$id.burn'
-import { Route as TokenIdMintRouteImport } from './routes/token.$id.mint'
+import { Route as TokenIdBurnRouteImport } from './routes/token.$id_.burn'
+import { Route as TokenIdMintRouteImport } from './routes/token.$id_.mint'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -67,14 +67,14 @@ const TokenIdRoute = TokenIdRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const TokenIdBurnRoute = TokenIdBurnRouteImport.update({
-  id: '/burn',
-  path: '/burn',
-  getParentRoute: () => TokenIdRoute,
+  id: '/token/$id_/burn',
+  path: '/token/$id/burn',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const TokenIdMintRoute = TokenIdMintRouteImport.update({
-  id: '/mint',
-  path: '/mint',
-  getParentRoute: () => TokenIdRoute,
+  id: '/token/$id_/mint',
+  path: '/token/$id/mint',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -86,7 +86,7 @@ export interface FileRoutesByFullPath {
   '/send': typeof SendRoute
   '/terms': typeof TermsRoute
   '/address/$addr': typeof AddressAddrRoute
-  '/token/$id': typeof TokenIdRouteWithChildren
+  '/token/$id': typeof TokenIdRoute
   '/token/$id/burn': typeof TokenIdBurnRoute
   '/token/$id/mint': typeof TokenIdMintRoute
 }
@@ -99,7 +99,7 @@ export interface FileRoutesByTo {
   '/send': typeof SendRoute
   '/terms': typeof TermsRoute
   '/address/$addr': typeof AddressAddrRoute
-  '/token/$id': typeof TokenIdRouteWithChildren
+  '/token/$id': typeof TokenIdRoute
   '/token/$id/burn': typeof TokenIdBurnRoute
   '/token/$id/mint': typeof TokenIdMintRoute
 }
@@ -113,9 +113,9 @@ export interface FileRoutesById {
   '/send': typeof SendRoute
   '/terms': typeof TermsRoute
   '/address/$addr': typeof AddressAddrRoute
-  '/token/$id': typeof TokenIdRouteWithChildren
-  '/token/$id/burn': typeof TokenIdBurnRoute
-  '/token/$id/mint': typeof TokenIdMintRoute
+  '/token/$id': typeof TokenIdRoute
+  '/token/$id_/burn': typeof TokenIdBurnRoute
+  '/token/$id_/mint': typeof TokenIdMintRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -155,8 +155,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/address/$addr'
     | '/token/$id'
-    | '/token/$id/burn'
-    | '/token/$id/mint'
+    | '/token/$id_/burn'
+    | '/token/$id_/mint'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -168,7 +168,9 @@ export interface RootRouteChildren {
   SendRoute: typeof SendRoute
   TermsRoute: typeof TermsRoute
   AddressAddrRoute: typeof AddressAddrRoute
-  TokenIdRoute: typeof TokenIdRouteWithChildren
+  TokenIdRoute: typeof TokenIdRoute
+  TokenIdBurnRoute: typeof TokenIdBurnRoute
+  TokenIdMintRoute: typeof TokenIdMintRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -236,35 +238,22 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TokenIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/token/$id/burn': {
-      id: '/token/$id/burn'
-      path: '/burn'
+    '/token/$id_/burn': {
+      id: '/token/$id_/burn'
+      path: '/token/$id/burn'
       fullPath: '/token/$id/burn'
       preLoaderRoute: typeof TokenIdBurnRouteImport
-      parentRoute: typeof TokenIdRoute
+      parentRoute: typeof rootRouteImport
     }
-    '/token/$id/mint': {
-      id: '/token/$id/mint'
-      path: '/mint'
+    '/token/$id_/mint': {
+      id: '/token/$id_/mint'
+      path: '/token/$id/mint'
       fullPath: '/token/$id/mint'
       preLoaderRoute: typeof TokenIdMintRouteImport
-      parentRoute: typeof TokenIdRoute
+      parentRoute: typeof rootRouteImport
     }
   }
 }
-
-interface TokenIdRouteChildren {
-  TokenIdBurnRoute: typeof TokenIdBurnRoute
-  TokenIdMintRoute: typeof TokenIdMintRoute
-}
-
-const TokenIdRouteChildren: TokenIdRouteChildren = {
-  TokenIdBurnRoute: TokenIdBurnRoute,
-  TokenIdMintRoute: TokenIdMintRoute,
-}
-
-const TokenIdRouteWithChildren =
-  TokenIdRoute._addFileChildren(TokenIdRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -275,7 +264,9 @@ const rootRouteChildren: RootRouteChildren = {
   SendRoute: SendRoute,
   TermsRoute: TermsRoute,
   AddressAddrRoute: AddressAddrRoute,
-  TokenIdRoute: TokenIdRouteWithChildren,
+  TokenIdRoute: TokenIdRoute,
+  TokenIdBurnRoute: TokenIdBurnRoute,
+  TokenIdMintRoute: TokenIdMintRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

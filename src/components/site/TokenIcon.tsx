@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { identiconDataUri, resolveIconUri } from "@/lib/icons";
 
 type Size = "sm" | "md" | "lg";
@@ -12,11 +12,15 @@ type Props = {
   size?: Size;
   alt?: string;
   className?: string;
+  /** Load immediately (above-the-fold hero icons). */
+  eager?: boolean;
 };
 
-export function TokenIcon({ iconUri, seed, size = "md", alt = "", className = "" }: Props) {
+export function TokenIcon({ iconUri, seed, size = "md", alt = "", className = "", eager = false }: Props) {
   const resolved = resolveIconUri(iconUri);
   const [errored, setErrored] = useState(false);
+  // Reset the failure flag whenever the image address changes.
+  useEffect(() => setErrored(false), [resolved]);
   const px = SIZE_PX[size];
   const src = resolved && !errored ? resolved : identiconDataUri(seed);
 
@@ -30,7 +34,8 @@ export function TokenIcon({ iconUri, seed, size = "md", alt = "", className = ""
         alt={alt}
         width={px}
         height={px}
-        loading="lazy"
+        loading={eager ? "eager" : "lazy"}
+        referrerPolicy="no-referrer"
         decoding="async"
         onError={() => setErrored(true)}
         className="w-full h-full object-cover"

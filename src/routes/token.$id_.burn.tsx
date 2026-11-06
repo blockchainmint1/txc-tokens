@@ -6,19 +6,28 @@ import { Hash, Tag } from "@/components/site/Mono";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SignAndBroadcast } from "@/components/site/SignAndBroadcast";
-import { getToken, payloadGrant } from "@/lib/omni.functions";
+import { getToken, payloadRevoke } from "@/lib/omni.functions";
 
-export const Route = createFileRoute("/token/$id/mint")({
+export const Route = createFileRoute("/token/$id_/burn")({
   loader: async ({ params, context }) => {
     const id = Number(params.id);
-    if (!Number.isInteger(id) || id <= 0) throw notFound();
-    return context.queryClient.ensureQueryData({
-      queryKey: ["token", id],
-      queryFn: () => getToken({ data: { id } }),
-    });
+    if (!/^\d{1,10}$/.test(params.id) || id <= 0 || id > 4294967295) throw notFound();
+    try {
+      return await context.queryClient.ensureQueryData({
+        queryKey: ["token", id],
+        queryFn: () => getToken({ data: { id } }),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("TOKEN_NOT_FOUND")) throw notFound();
+      throw err;
+    }
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: `Mint ${loaderData?.name ?? "token"} · Omni TEXITcoin` }],
+    meta: [{ title: `Burn ${loaderData?.name ?? "token"} · Omni TEXITcoin` },
+      { name: "description", content: `Issuer-only form for ${loaderData?.name ?? "an Omni token"} on TEXITcoin.` },
+      { property: "og:title", content: `${loaderData?.name ?? "Token"} · Omni TEXITcoin` },
+      { property: "og:description", content: `Issuer-only form for ${loaderData?.name ?? "an Omni token"} on TEXITcoin.` },
+    ],
   }),
   errorComponent: ({ error }) => (
     <Layout>
@@ -32,23 +41,23 @@ export const Route = createFileRoute("/token/$id/mint")({
       <div className="text-center py-12 text-muted-foreground">Token not found.</div>
     </Layout>
   ),
-  component: MintPage,
+  component: BurnPage,
 });
 
-function MintPage() {
+function BurnPage() {
   const token = Route.useLoaderData();
   const [amount, setAmount] = useState("");
-  const [grantData, setGrantData] = useState("");
+  const [memo, setMemo] = useState("");
 
-  const amountValid = /^\d+(\.\d{1,8})?$/.test(amount.trim()) && Number(amount) > 0;
-  const memoBytes = new TextEncoder().encode(grantData).length;
-  const memoOk = memoBytes <= 60;
+  const amountValid = (token.divisible ? /^\d+(\.\d{1,8})?$/ : /^\d+$/).test(amount.trim()) && Number(amount) > 0;
+  const memoBytes = new TextEncoder().encode(memo).length;
+  const memoOk = memoBytes <= 59;
 
   if (!token.managedissuance) {
     return (
       <Layout>
         <div className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-          This is a fixed-supply token. Mint isn't available.
+          This is a fixed-supply token. Burn isn't available.
         </div>
       </Layout>
     );
@@ -67,48 +76,47 @@ function MintPage() {
       </div>
       <div className="flex items-center gap-3 mb-1">
         <h1 className="text-2xl font-bold tracking-tight">
-          <span className="text-muted-foreground">mint</span>
+          <span className="text-muted-foreground">burn</span>
           <span className="text-primary">/</span>
           <span>#{token.propertyid} {token.name}</span>
         </h1>
-        <Tag tone="primary">grant</Tag>
+        <Tag tone="destructive">revoke</Tag>
       </div>
       <p className="text-sm text-muted-foreground mb-6">
-        Issuer{" "}
-        <Hash value={token.issuer} /> creates new units. Tokens land at the issuer
-        address; move them with <Link to="/send" search={{ id: token.propertyid }} className="text-primary hover:underline">send</Link> after the tx confirms.
+        Permanently destroys tokens held by the issuer{" "}
+        <Hash value={token.issuer} />. Reduces total supply.
       </p>
 
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="space-y-4 rounded-md border border-border bg-card/40 p-5">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-            grant details
+            revoke details
           </h2>
           <div className="space-y-1.5">
-            <Label htmlFor="amount">Amount to mint *</Label>
+            <Label htmlFor="amount">Amount to burn *</Label>
             <Input
               id="amount"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              placeholder={token.divisible ? "100.00000000" : "100"}
+              placeholder={token.divisible ? "10.00000000" : "10"}
               className="font-mono"
               inputMode="decimal"
             />
             <p className="text-xs text-muted-foreground">
-              {token.divisible ? "Up to 8 decimal places." : "Integer only (indivisible token)."}
+              Must be ≤ the issuer's current balance.
             </p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="memo">Grant memo</Label>
+            <Label htmlFor="memo">Burn memo</Label>
             <Input
               id="memo"
-              value={grantData}
-              onChange={(e) => setGrantData(e.target.value)}
-              placeholder="optional attribution / reason"
-              maxLength={60}
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+              placeholder="optional reason"
+              maxLength={59}
             />
             <p className={`text-xs ${memoOk ? "text-muted-foreground" : "text-destructive"}`}>
-              {memoBytes}/60 bytes — embedded in the on-chain payload.
+              {memoBytes}/59 bytes
             </p>
           </div>
         </div>
@@ -118,15 +126,15 @@ function MintPage() {
             sign & broadcast
           </h2>
           <SignAndBroadcast
-            actionLabel="Mint"
+            actionLabel="Burn"
             disabled={!amountValid || !memoOk}
             requireAddress={token.issuer}
             buildPayload={() =>
-              payloadGrant({
+              payloadRevoke({
                 data: {
                   propertyId: token.propertyid,
                   amount: amount.trim(),
-                  grantData: grantData,
+                  memo,
                 },
               })
             }

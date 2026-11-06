@@ -3,7 +3,7 @@ import { Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { uploadIconToPinata } from "@/lib/pinata.functions";
 
-const ACCEPT = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml";
+const ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
 const MAX_BYTES = 1_000_000; // 1 MB
 
 function fileToBase64(file: File): Promise<string> {
@@ -85,7 +85,7 @@ export function IconUploadButton({
         )}
       </Button>
       <p className="text-[11px] text-muted-foreground">
-        PNG / JPG / GIF / WebP / SVG · max 1 MB · pinned to IPFS, served via our gateway.
+        PNG / JPG / GIF / WebP · max 1 MB · 10 per hour · pinned to IPFS, served via our gateway.
       </p>
       {error && <p className="text-[11px] text-destructive">{error}</p>}
     </div>

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Flame, Coins, ArrowLeftRight, Loader2 } from "lucide-react";
@@ -19,29 +19,38 @@ const MEMPOOL = "https://mempool.texitcoin.org";
 
 export const Route = createFileRoute("/token/$id")({
   loader: async ({ params, context }) => {
+    if (!/^\d{1,10}$/.test(params.id)) throw notFound();
     const id = Number(params.id);
-    if (!Number.isInteger(id) || id <= 0) throw notFound();
-    return context.queryClient.ensureQueryData({
-      queryKey: ["token", id],
-      queryFn: () => getToken({ data: { id } }),
-    });
+    if (id <= 0 || id > 4294967295) throw notFound();
+    if (String(id) !== params.id) throw redirect({ to: "/token/$id", params: { id: String(id) } });
+    try {
+      return await context.queryClient.ensureQueryData({
+        queryKey: ["token", id],
+        queryFn: () => getToken({ data: { id } }),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("TOKEN_NOT_FOUND")) throw notFound();
+      throw err;
+    }
   },
   head: ({ loaderData }) => ({
     meta: [
-      { title: `${loaderData?.name ?? "Token"} · #${loaderData?.propertyid} · Omni` },
       {
-        name: "description",
-        content: loaderData
-          ? `${loaderData.name} — ${loaderData.totaltokens} total supply, issued on TEXITcoin Omni Layer.`
-          : "Omni Layer token on TEXITcoin.",
+        title: loaderData
+          ? `${loaderData.name} · #${loaderData.propertyid} · Omni TEXITcoin`
+          : "Token · Omni TEXITcoin",
       },
+      { name: "description", content: tokenDescription(loaderData) },
       { property: "og:title", content: `${loaderData?.name ?? "Token"} · Omni TEXITcoin` },
+      { property: "og:description", content: tokenDescription(loaderData) },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   errorComponent: ({ error }) => (
     <Layout>
       <div className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-        {error instanceof Error ? error.message : String(error)}
+        {friendlyError(error)}
       </div>
     </Layout>
   ),
@@ -52,6 +61,27 @@ export const Route = createFileRoute("/token/$id")({
   ),
   component: TokenDetailPage,
 });
+
+function tokenDescription(t?: { name: string; totaltokens: string } | null) {
+  return t
+    ? `${t.name} — ${t.totaltokens} total supply, issued on TEXITcoin Omni Layer.`
+    : "Omni Layer token on TEXITcoin.";
+}
+
+function friendlyError(error: unknown) {
+  const msg = error instanceof Error ? error.message : String(error);
+  if (/RPC|HTTP \d{3}/.test(msg)) return "Couldn't load this token from the TEXITcoin node. Please try again shortly.";
+  return msg;
+}
+
+function safeHttpUrl(u: string): string | null {
+  try {
+    const p = new URL(u).protocol;
+    return p === "http:" || p === "https:" ? u : null;
+  } catch {
+    return null;
+  }
+}
 
 function TokenDetailPage() {
   const token = Route.useLoaderData();
@@ -73,7 +103,7 @@ function TokenDetailPage() {
 
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div className="flex items-start gap-4">
-          <TokenIcon iconUri={activeIcon} seed={token.propertyid} size="lg" />
+          <TokenIcon iconUri={activeIcon} seed={token.propertyid} size="lg" alt={`${token.name} icon`} eager />
           <div>
             <div className="flex items-center gap-3 mb-1">
               <h1 className="text-2xl font-bold tracking-tight">
@@ -134,15 +164,17 @@ function TokenDetailPage() {
           </span>
         </Field>
         <Field label="URL">
-          {token.url ? (
+          {token.url && safeHttpUrl(token.url) ? (
             <a
-              href={token.url}
+              href={safeHttpUrl(token.url)!}
               target="_blank"
               rel="noreferrer"
               className="text-primary hover:underline break-all"
             >
               {token.url}
             </a>
+          ) : token.url ? (
+            <span className="break-all">{token.url}</span>
           ) : (
             <span className="text-muted-foreground">—</span>
           )}
@@ -155,29 +187,38 @@ function TokenDetailPage() {
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6">
-        <BalanceLookup propertyId={token.propertyid} />
-        <div className="rounded-md border border-border bg-card/40 p-4">
-          <h2 className="text-sm font-semibold mb-3">
+        <div className="min-w-0">
+          <BalanceLookup key={token.propertyid} propertyId={token.propertyid} />
+        </div>
+        <details className="min-w-0 rounded-md border border-border bg-card/40 p-4 group">
+          <summary className="text-sm font-semibold cursor-pointer select-none">
             <span className="text-muted-foreground">icon</span>
             <span className="text-primary">/</span>
-            <span>set or update</span>
-          </h2>
+            <span>I'm the issuer — set or update</span>
+          </summary>
+          <div className="mt-3">
           <IconUpdateForm
+            key={`${token.propertyid}:${activeIcon ?? ""}`}
             propertyId={token.propertyid}
             issuerAddress={token.issuer}
             currentIcon={activeIcon}
             onSaved={() => refetchIcon()}
           />
-        </div>
+          </div>
+        </details>
       </div>
 
       <div className="mt-8 grid lg:grid-cols-2 gap-6">
-        <TopHolders propertyId={token.propertyid} />
+        <div className="min-w-0">
+          <TopHolders propertyId={token.propertyid} />
+        </div>
+        <div className="min-w-0">
         <IssuanceHistory
           propertyId={token.propertyid}
           managed={token.managedissuance}
           creationTxid={token.creationtxid}
         />
+        </div>
       </div>
     </Layout>
   );
@@ -198,7 +239,7 @@ function Field({
     <div
       className={`rounded-md border border-border bg-card/40 px-3 py-2.5 ${className}`}
     >
-      <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+      <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
         {label}
       </div>
       <div className="text-sm">{children}</div>
@@ -211,7 +252,7 @@ function BalanceLookup({ propertyId }: { propertyId: number }) {
   const [submittedAddr, setSubmittedAddr] = useState<string | null>(null);
   const valid = isLikelyTxcAddress(addr.trim());
 
-  const { data, isFetching, error } = useQuery({
+  const { data, isFetching, error, refetch } = useQuery({
     enabled: !!submittedAddr,
     queryKey: ["balance", propertyId, submittedAddr],
     queryFn: () =>
@@ -229,7 +270,9 @@ function BalanceLookup({ propertyId }: { propertyId: number }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid) setSubmittedAddr(addr.trim());
+          if (!valid) return;
+          if (submittedAddr === addr.trim()) void refetch();
+          else setSubmittedAddr(addr.trim());
         }}
         className="flex gap-2"
       >
@@ -237,6 +280,7 @@ function BalanceLookup({ propertyId }: { propertyId: number }) {
           value={addr}
           onChange={(e) => setAddr(e.target.value)}
           placeholder="T… address"
+          aria-label="TEXITcoin address to check"
           className="font-mono"
         />
         <Button type="submit" disabled={!valid || isFetching}>
@@ -372,7 +416,7 @@ function IssuanceHistory({
       {managed && error && (
         <div className="text-xs text-destructive">{(error as Error).message}</div>
       )}
-      {managed && data && data.issuances.length === 0 && (
+      {managed && !isLoading && !error && (!data || data.issuances.length === 0) && (
         <div className="text-xs text-muted-foreground">No grants or revokes yet.</div>
       )}
       {managed && data && data.issuances.length > 0 && (
@@ -381,7 +425,7 @@ function IssuanceHistory({
             const isGrant = e.grant !== undefined;
             const amount = e.grant ?? e.revoke ?? "";
             return (
-              <li key={e.txid} className="flex items-center justify-between gap-3 py-1.5">
+              <li key={e.txid} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-1.5">
                 <span className="flex items-center gap-2 min-w-0">
                   <Tag tone={isGrant ? "success" : "destructive"}>
                     {isGrant ? "grant" : "revoke"}
@@ -395,14 +439,24 @@ function IssuanceHistory({
                     {isGrant ? "+" : "−"}
                     {amount}
                   </span>
-                  <span className="text-[10px] text-muted-foreground tabular-nums">
-                    {e.blocktime
-                      ? new Date(e.blocktime * 1000)
-                          .toISOString()
-                          .slice(0, 16)
-                          .replace("T", " ")
-                      : "unconfirmed"}
-                  </span>
+                  {e.blocktime ? (
+                    <time
+                      dateTime={new Date(e.blocktime * 1000).toISOString()}
+                      className="text-[11px] text-muted-foreground tabular-nums"
+                    >
+                      {new Date(e.blocktime * 1000).toLocaleString(undefined, {
+                        year: "numeric",
+                        month: "short",
+                        day: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </time>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">
+                      {e.lookupFailed ? "—" : "unconfirmed"}
+                    </span>
+                  )}
                 </span>
 
               </li>
