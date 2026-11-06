@@ -11,14 +11,23 @@ import { getToken, payloadRevoke } from "@/lib/omni.functions";
 export const Route = createFileRoute("/token/$id_/burn")({
   loader: async ({ params, context }) => {
     const id = Number(params.id);
-    if (!Number.isInteger(id) || id <= 0) throw notFound();
-    return context.queryClient.ensureQueryData({
-      queryKey: ["token", id],
-      queryFn: () => getToken({ data: { id } }),
-    });
+    if (!/^\d{1,10}$/.test(params.id) || id <= 0 || id > 4294967295) throw notFound();
+    try {
+      return await context.queryClient.ensureQueryData({
+        queryKey: ["token", id],
+        queryFn: () => getToken({ data: { id } }),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("TOKEN_NOT_FOUND")) throw notFound();
+      throw err;
+    }
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: `Burn ${loaderData?.name ?? "token"} · Omni TEXITcoin` }],
+    meta: [{ title: `Burn ${loaderData?.name ?? "token"} · Omni TEXITcoin` },
+      { name: "description", content: `Issuer-only form for ${loaderData?.name ?? "an Omni token"} on TEXITcoin.` },
+      { property: "og:title", content: `${loaderData?.name ?? "Token"} · Omni TEXITcoin` },
+      { property: "og:description", content: `Issuer-only form for ${loaderData?.name ?? "an Omni token"} on TEXITcoin.` },
+    ],
   }),
   errorComponent: ({ error }) => (
     <Layout>
@@ -40,9 +49,9 @@ function BurnPage() {
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
 
-  const amountValid = /^\d+(\.\d{1,8})?$/.test(amount.trim()) && Number(amount) > 0;
+  const amountValid = (token.divisible ? /^\d+(\.\d{1,8})?$/ : /^\d+$/).test(amount.trim()) && Number(amount) > 0;
   const memoBytes = new TextEncoder().encode(memo).length;
-  const memoOk = memoBytes <= 60;
+  const memoOk = memoBytes <= 59;
 
   if (!token.managedissuance) {
     return (
@@ -104,10 +113,10 @@ function BurnPage() {
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
               placeholder="optional reason"
-              maxLength={60}
+              maxLength={59}
             />
             <p className={`text-xs ${memoOk ? "text-muted-foreground" : "text-destructive"}`}>
-              {memoBytes}/60 bytes
+              {memoBytes}/59 bytes
             </p>
           </div>
         </div>
