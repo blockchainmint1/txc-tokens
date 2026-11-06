@@ -249,9 +249,16 @@ function propertyToRow(p: OmniProperty) {
 }
 
 export const getToken = createServerFn({ method: "GET" })
-  .inputValidator((d: { id: number }) => z.object({ id: z.number().int().positive() }).parse(d))
+  .inputValidator((d: { id: number }) =>
+    z.object({ id: z.number().int().positive().max(4294967295) }).parse(d),
+  )
   .handler(async ({ data }): Promise<OmniProperty> => {
-    return rpc<OmniProperty>("omni_getproperty", [data.id]);
+    try {
+      return await rpc<OmniProperty>("omni_getproperty", [data.id]);
+    } catch (err) {
+      if (err instanceof RpcError && err.code === -8) throw new Error("TOKEN_NOT_FOUND");
+      throw err;
+    }
   });
 
 export const getAddressBalances = createServerFn({ method: "GET" })
