@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { SignAndBroadcast } from "@/components/site/SignAndBroadcast";
 import { getToken, payloadRevoke } from "@/lib/omni.functions";
 
-export const Route = createFileRoute("/token/$id/burn")({
+export const Route = createFileRoute("/token/$id_/burn")({
   loader: async ({ params, context }) => {
     const id = Number(params.id);
     if (!Number.isInteger(id) || id <= 0) throw notFound();

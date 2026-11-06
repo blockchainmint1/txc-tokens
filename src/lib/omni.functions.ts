@@ -6,6 +6,14 @@ import { z } from "zod";
 // Esplora base URL stay out of the client bundle.
 // ---------------------------------------------------------------------------
 
+class RpcError extends Error {
+  code?: number;
+  constructor(message: string, code?: number) {
+    super(message);
+    this.code = code;
+  }
+}
+
 async function rpc<T = unknown>(
   method: string,
   params: unknown[] = [],
@@ -32,12 +40,23 @@ async function rpc<T = unknown>(
     },
     body: JSON.stringify({ jsonrpc: "1.0", id: "x", method, params }),
   });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`RPC ${method} HTTP ${res.status}: ${text.slice(0, 200)}`);
+  // Bitcoin/Omni Core answer RPC-level errors with HTTP 500 + a JSON body,
+  // so parse the body before looking at the status.
+  const text = await res.text().catch(() => "");
+  let json: { result?: T; error?: { message: string; code?: number } | null } | null = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
   }
-  const json = (await res.json()) as { result?: T; error?: { message: string } };
-  if (json.error) throw new Error(`RPC ${method}: ${json.error.message}`);
+  if (json?.error) {
+    console.error(`[rpc] ${method} error`, json.error);
+    throw new RpcError(json.error.message, json.error.code);
+  }
+  if (!res.ok || !json) {
+    console.error(`[rpc] ${method} HTTP ${res.status}`, text.slice(0, 200));
+    throw new RpcError("The TEXITcoin node is not responding right now. Please try again.");
+  }
   return json.result as T;
 }
 
