@@ -54,7 +54,7 @@ export function resolveIconUri(uri: string | null | undefined): string | null {
   if (trimmed.startsWith("ipfs://")) {
     return ipfsGateway + trimmed.slice("ipfs://".length).replace(/^ipfs\//, "");
   }
-  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) return trimmed;
+  if (trimmed.startsWith("https://")) return trimmed;
   // Bare CID
   if (/^(Qm[a-zA-Z0-9]{44}|b[a-z2-7]{58,})(\/.+)?$/.test(trimmed)) return ipfsGateway + trimmed;
   return null;
