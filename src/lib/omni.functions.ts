@@ -318,7 +318,7 @@ export const payloadGrant = createServerFn({ method: "POST" })
       .object({
         propertyId: z.number().int().positive(),
         amount: amountSchema,
-        grantData: z.string().max(60).default(""),
+        grantData: z.string().max(59).default(""),
       })
       .parse(d),
   )
@@ -336,7 +336,7 @@ export const payloadRevoke = createServerFn({ method: "POST" })
       .object({
         propertyId: z.number().int().positive(),
         amount: amountSchema,
-        memo: z.string().max(60).default(""),
+        memo: z.string().max(59).default(""),
       })
       .parse(d),
   )
@@ -382,8 +382,9 @@ export const getTopHolders = createServerFn({ method: "GET" })
           .filter((r) => Number(r.balance) > 0 || Number(r.reserved) > 0)
           .sort((a, b) => Number(b.balance) - Number(a.balance))
           .slice(0, data.limit);
-      } catch {
-        return [];
+      } catch (err) {
+        console.error("[getTopHolders]", err);
+        throw new Error("Couldn't load holders from the node right now.");
       }
     },
   );
@@ -394,6 +395,8 @@ export type GrantEntry = {
   revoke?: string;
   block?: number;
   blocktime?: number;
+  /** True when the per-tx lookup failed — time is unknown, not "unconfirmed". */
+  lookupFailed?: boolean;
 };
 
 export type GrantsInfo = {
@@ -425,7 +428,7 @@ export const getGrants = createServerFn({ method: "GET" })
               const tx = await omniTx<{ block?: number; blocktime?: number }>(e.txid);
               return { ...e, block: tx.block, blocktime: tx.blocktime };
             } catch {
-              return e;
+              return { ...e, lookupFailed: true };
             }
           }),
         );
@@ -433,6 +436,7 @@ export const getGrants = createServerFn({ method: "GET" })
       }
 
       enriched.sort((a, b) => {
+        if (!!a.lookupFailed !== !!b.lookupFailed) return a.lookupFailed ? 1 : -1;
         const at = a.blocktime ?? Number.MAX_SAFE_INTEGER;
         const bt = b.blocktime ?? Number.MAX_SAFE_INTEGER;
         if (bt !== at) return bt - at;
@@ -442,8 +446,11 @@ export const getGrants = createServerFn({ method: "GET" })
       });
 
       return { ...info, issuances: enriched };
-    } catch {
-      return null;
+    } catch (err) {
+      // Fixed-supply tokens have no grants; anything else is a real failure.
+      if (err instanceof RpcError && /managed|not a managed|fixed/i.test(err.message)) return null;
+      console.error("[getGrants]", err);
+      throw new Error("Couldn't load the transaction history from the node right now.");
     }
   });
 
