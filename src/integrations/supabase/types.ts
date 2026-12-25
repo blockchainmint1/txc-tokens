@@ -22,6 +22,7 @@ export type Database = {
           ip: string
           sha256: string
         }
+        ComputedFields: never
         Insert: {
           cid?: string | null
           created_at?: string
@@ -57,6 +58,7 @@ export type Database = {
           type_int: number | null
           valid: boolean | null
         }
+        ComputedFields: never
         Insert: {
           amount?: string | null
           block?: number | null
@@ -113,6 +115,7 @@ export type Database = {
           totaltokens: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           cached_at?: string
           category?: string
@@ -160,6 +163,7 @@ export type Database = {
           signed_message: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           icon_uri: string
